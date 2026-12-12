@@ -29,6 +29,44 @@ function request(
 }
 
 describe("Postman export", () => {
+  it("round-trips collection auth and inheriting requests", async () => {
+    const exported = exportPostman({
+      id: "auth",
+      name: "Auth",
+      auth: { type: "bearer", token: "$TOKEN" },
+      items: [
+        {
+          type: "request",
+          data: request("child", "Child", { auth: { type: "inherit" } }),
+        },
+        {
+          type: "request",
+          data: request("open", "Open", { auth: { type: "none" } }),
+        },
+      ],
+    })
+    expect(exported.document.auth).toEqual({
+      type: "bearer",
+      bearer: [{ key: "token", value: "{{TOKEN}}", type: "string" }],
+    })
+    const items = exported.document.item as Record<string, unknown>[]
+    expect((items[0]!.request as Record<string, unknown>).auth).toBeUndefined()
+    expect((items[1]!.request as Record<string, unknown>).auth).toEqual({
+      type: "noauth",
+    })
+
+    const imported = await mapCollection(new PmCollection(exported.document))
+    expect(imported.collection.auth).toEqual({
+      type: "bearer",
+      token: "$TOKEN",
+    })
+    expect(
+      imported.collection.items.map(
+        (item) => item.type === "request" && item.data.auth,
+      ),
+    ).toEqual([{ type: "inherit" }, { type: "none" }])
+  })
+
   it("exports XML as a raw XML body", () => {
     const exported = exportPostman({
       id: "xml",

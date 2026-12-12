@@ -172,15 +172,11 @@ export function recordsEqual(
 export function authEqual(
   a: Auth | undefined,
   b: Auth | undefined,
-  opts?: { treatNoneAsEqual?: boolean },
+  opts?: { missingIsInherit?: boolean },
 ): boolean {
-  const treatNoneAsEqual = opts?.treatNoneAsEqual ?? false
   if (a === undefined && b === undefined) return true
   if (a === undefined || b === undefined) {
-    if (treatNoneAsEqual) {
-      const defined = a ?? b
-      return defined!.type === "none"
-    }
+    if (opts?.missingIsInherit) return (a ?? b)!.type === "inherit"
     return false
   }
   if (a.type !== b.type) return false

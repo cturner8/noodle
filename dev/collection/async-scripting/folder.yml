@@ -3,5 +3,3 @@ meta:
   seq: 3
 tags:
   - smoke
-auth:
-  type: none

@@ -88,7 +88,7 @@ describe("lang.parseRequest — required fields", () => {
       maxRedirects: 5,
       headers: {},
       params: [],
-      auth: { type: "none" },
+      auth: { type: "inherit" },
     })
   })
 
@@ -131,9 +131,9 @@ describe("lang.parseRequest — defaults", () => {
     expect(lang.parseRequest("x", yaml).params).toEqual([])
   })
 
-  it("defaults auth to { type: none } when omitted", () => {
+  it("defaults auth to { type: inherit } when omitted", () => {
     const yaml = `name: Foo\nmethod: GET\nurl: https://example.com\n`
-    expect(lang.parseRequest("x", yaml).auth).toEqual({ type: "none" })
+    expect(lang.parseRequest("x", yaml).auth).toEqual({ type: "inherit" })
   })
 
   it("leaves body undefined when omitted", () => {
@@ -658,12 +658,19 @@ function makeReq(over: Partial<Request> = {}): Request {
     timeout: 0,
     followRedirects: true,
     maxRedirects: 5,
-    auth: { type: "none" },
+    auth: { type: "inherit" },
     ...over,
   }
 }
 
 describe("lang.serializeRequest — canonical output", () => {
+  it("writes auth none explicitly and omits inherit", () => {
+    expect(
+      lang.serializeRequest(makeReq({ auth: { type: "none" } })),
+    ).toContain("auth:\n  type: none\n")
+    expect(lang.serializeRequest(makeReq())).not.toContain("auth")
+  })
+
   it("emits name, method, url always (no other fields when all defaults)", () => {
     const out = lang.serializeRequest(makeReq())
     expect(out).toBe(

@@ -25,6 +25,7 @@ it.each([false, true])(
     const dir = await mkdtemp(join(tmpdir(), "noodle-runner-settings-"))
     const { keymap, host, cleanup } = setupKeymap()
     const initialSettings = {
+      schemaVersion: 2,
       cookies: { enabled: false },
       hooks: { setup: "old" },
     }

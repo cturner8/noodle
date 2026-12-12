@@ -462,17 +462,15 @@ function resolveAuth(
   n: Normalized,
   warn?: Warn,
 ): Auth {
-  const opSec = op.security
-  const security = Array.isArray(opSec)
-    ? opSec
-    : Array.isArray(n.security)
-      ? n.security
-      : []
+  const security = Array.isArray(op.security) ? op.security : n.security
+  // No declared security inherits; an explicit empty list means no auth.
+  if (!Array.isArray(security)) return { type: "inherit" }
+  if (security.length === 0) return { type: "none" }
   const problems = new Set<string>()
   for (const req of security) {
     if (!isMapping(req)) continue
     const entries = Object.entries(req)
-    if (warn && !entries.length) return { type: "none" }
+    if (!entries.length) return { type: "none" }
     if (warn && entries.length > 1) {
       problems.add(
         "Multiple simultaneous security schemes require manual configuration.",
@@ -506,6 +504,7 @@ function resolveAuth(
     }
   }
   for (const message of problems) warn?.("security", message)
+  // A declared requirement that cannot be mapped must not inherit credentials.
   return { type: "none" }
 }
 

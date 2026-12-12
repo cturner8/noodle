@@ -155,7 +155,7 @@ export function folderEqual(a: Folder, b: Folder): boolean {
   if (!recordsEqual(a.overrides?.headers ?? {}, b.overrides?.headers ?? {}))
     return false
   if (
-    !authEqual(a.overrides?.auth, b.overrides?.auth, { treatNoneAsEqual: true })
+    !authEqual(a.overrides?.auth, b.overrides?.auth, { missingIsInherit: true })
   )
     return false
   return true

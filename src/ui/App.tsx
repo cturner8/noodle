@@ -37,6 +37,7 @@ import type {
 import type { SystemProxySettings } from "../proxy"
 import { resolveCollectionRegistration } from "./settings/collectionRegistry"
 import {
+  queueCollectionSettingsReload,
   queueCollectionSettingsSave,
   type CollectionSettingsUpdate,
 } from "./settings/settingsPersistence"
@@ -816,6 +817,7 @@ export function App({
         | "cookies"
         | "scripts"
         | "tests"
+        | "auth"
       >,
       prepare?: PrepareScriptFields,
     ) => {
@@ -944,7 +946,34 @@ export function App({
 
   const handleReloadCollection = useCallback(() => {
     setReloadKey((k) => k + 1)
-  }, [])
+    if (mode !== "collection") return
+    // Reload settings too, so requests never keep stale collection auth.
+    // Load the secrets new proxy and TLS settings need, and apply them together.
+    let secrets: [ProxyCredentials, Record<string, string>] | undefined
+    void queueCollectionSettingsReload(
+      settingsPersistence,
+      activeCollectionDir,
+      async (dir) => {
+        const next = await loadSettings(dir)
+        secrets = await Promise.all([
+          loadCollectionProxyCredentials(dir, next.proxy),
+          loadTlsPassphrases(dir, next.tls),
+        ])
+        // The proxy loader can create collection_id; keep it.
+        const { collectionId } = await loadSettings(dir)
+        return collectionId ? { ...next, collectionId } : next
+      },
+      (next) => {
+        if (secrets) {
+          setCollectionProxyCredentials(secrets[0])
+          setTlsPassphrases(secrets[1])
+          secrets = undefined
+        }
+        setSettings(next)
+      },
+      () => showToast("Failed to reload collection settings", "error"),
+    )
+  }, [activeCollectionDir, mode, settingsPersistence])
 
   const handleCollectionBootstrapped = useCallback(
     (bootstrappedDir: string) => {
@@ -1137,6 +1166,7 @@ export function App({
         collectionProxy={settings.proxy}
         collectionProxyCredentials={collectionProxyCredentials}
         collectionTls={settings.tls}
+        collectionAuth={settings.auth}
         tlsPassphrases={tlsPassphrases}
         collectionName={settings.name}
         collectionDescription={settings.description}

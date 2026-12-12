@@ -143,7 +143,7 @@ it("audits inline and external script syntax in each applicable scope without ex
   await mkdir(join(dir, "users"))
   await writeFile(join(dir, "bad.js"), "const = ;")
   const files = {
-    "settings.yml": "scripts:\n  post: ./bad.js\n",
+    "settings.yml": "schema_version: 2\nscripts:\n  post: ./bad.js\n",
     "users/folder.yml": "scripts:\n  pre: 'const = ;'\n",
     "users/get.yml": legacy + "tests: ./bad.js\n",
     "valid.yml":

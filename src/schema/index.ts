@@ -285,6 +285,7 @@ export interface Request extends ScriptFields {
 
 export interface Collection extends ScriptFields {
   hooks?: { setup?: string; teardown?: string }
+  auth?: Auth
   id: string
   name: string
   items: CollectionItem[]
@@ -418,6 +419,9 @@ export interface TimelineBodyRef {
 
 export interface CollectionSettings extends ScriptFields {
   hooks?: { setup?: string; teardown?: string }
+  // Collections at version 2 or later use collection-level auth inheritance.
+  schemaVersion?: number
+  auth?: Auth
   collectionId?: string
   name?: string
   description?: string

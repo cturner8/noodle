@@ -335,7 +335,7 @@ export function computeRequestTabLabels(
     (request.formData !== undefined && request.formData.length > 0) ||
     (request.filePath !== undefined && request.filePath !== "")
   const hasAuth =
-    request.auth?.type !== undefined && request.auth.type !== "none"
+    request.auth?.type !== undefined && request.auth.type !== "inherit"
   const hasAssertions = (request.assertions?.length ?? 0) > 0
   const hasCaptures = Object.keys(request.captures ?? {}).length > 0
   const hasSettings = request.timeout > 0 || (request.tags?.length ?? 0) > 0

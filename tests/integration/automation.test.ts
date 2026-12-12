@@ -1780,7 +1780,7 @@ capture:
   it("creates, captures, fetches, asserts, and deletes a user in collection order", async () => {
     await writeFile(
       join(dir, "settings.yml"),
-      "environment: development\ncookies:\n  enabled: false\n",
+      "schema_version: 2\nenvironment: development\ncookies:\n  enabled: false\n",
     )
     const settingsBefore = await readFile(join(dir, "settings.yml"), "utf8")
     await env.saveEnvironment(join(dir, ".environments"), {
@@ -2742,7 +2742,10 @@ capture:
     expect(await readFile(join(dir, "folder", "settings.yml"), "utf8")).toBe(
       "environment: prod\n",
     )
-    expect(await readFile(join(dir, "settings.yml"), "utf8")).toBe("{}\n")
+    // Audit fixes upgrade the collection first, which adds the marker.
+    expect(await readFile(join(dir, "settings.yml"), "utf8")).toBe(
+      "schema_version: 2\n",
+    )
   })
 
   it("audits and canonicalizes collection metadata and timeline retention", async () => {

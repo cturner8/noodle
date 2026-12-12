@@ -65,7 +65,8 @@ function mapHeaders(value: unknown): Record<string, KvEntry> {
 
 function mapAuth(value: unknown): Auth {
   const auth = asRecord(value)
-  if (!auth || auth.disabled === true) return { type: "none" }
+  if (!auth || auth.type === undefined) return { type: "inherit" }
+  if (auth.disabled === true) return { type: "none" }
 
   if (auth.type === "bearer") {
     return { type: "bearer", token: convertTpl(stringValue(auth.token)) }

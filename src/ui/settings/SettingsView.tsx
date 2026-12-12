@@ -23,9 +23,11 @@ import {
 } from "react"
 import type {
   AppProxySettings,
+  Auth,
   CollectionProxySettings,
   CollectionSettings,
   CollectionTlsSettings,
+  Environment,
   ProxyCredentials,
 } from "../../schema"
 import { DEFAULT_TIMELINE_MAX_ENTRIES } from "../../filestore"
@@ -53,6 +55,7 @@ import { SIDEBAR_WIDTH } from "../Sidebar"
 import { ProxySettingsForm } from "./ProxySettingsForm"
 import { SettingsField } from "./SettingsField"
 import { TlsSettingsForm } from "./TlsSettingsForm"
+import { CollectionAuth } from "./CollectionAuth"
 import { moveRegisteredCollection } from "./collectionRegistry"
 import type { ExternalEditor, ExternalEditorId } from "../../externalEditor"
 
@@ -68,6 +71,7 @@ export type CollectionSettingsCategory =
   | "network"
   | "tls"
   | "scripts"
+  | "auth"
 export type SettingsCategory =
   | GlobalSettingsCategory
   | CollectionSettingsCategory
@@ -88,6 +92,7 @@ export const COLLECTION_CATEGORIES: readonly {
   label: string
 }[] = [
   { id: "general", label: "General" },
+  { id: "auth", label: "Auth" },
   { id: "scripts", label: "Scripts" },
   { id: "network", label: "Proxy" },
   { id: "tls", label: "Certificates" },
@@ -137,6 +142,8 @@ export function SettingsView({
   collectionProxy,
   collectionProxyCredentials = {},
   collectionTls,
+  collectionAuth,
+  activeEnv,
   tlsPassphrases = {},
   collectionScripts,
   collectionScriptDraft,
@@ -196,6 +203,8 @@ export function SettingsView({
   collectionProxy?: CollectionProxySettings
   collectionProxyCredentials?: ProxyCredentials
   collectionTls?: CollectionTlsSettings
+  collectionAuth?: Auth
+  activeEnv?: Environment | null
   tlsPassphrases?: Record<string, string>
   collectionScripts?: ScriptFields
   initialScriptPhase?: ScriptPhase
@@ -245,6 +254,7 @@ export function SettingsView({
       | "cookies"
       | "scripts"
       | "tests"
+      | "auth"
     >,
     prepare?: PrepareScriptFields,
   ) => boolean
@@ -287,6 +297,7 @@ export function SettingsView({
   >(null)
   const [proxyTextInput, setProxyTextInput] = useState(false)
   const [tlsTextInput, setTlsTextInput] = useState(false)
+  const [authTextInput, setAuthTextInput] = useState(false)
   const [hoveredCollectionIndex, setHoveredCollectionIndex] = useState<
     number | null
   >(null)
@@ -414,7 +425,8 @@ export function SettingsView({
           contentIndex < 3) ||
         (category === "scripts" && scriptEditing) ||
         (category === "network" && proxyTextInput) ||
-        (category === "tls" && tlsTextInput))
+        (category === "tls" && tlsTextInput) ||
+        (category === "auth" && authTextInput))
     keymap.setData("app.text-input", textInputActive)
     return () => keymap.setData("app.text-input", false)
   }, [
@@ -427,6 +439,7 @@ export function SettingsView({
     keymap,
     proxyTextInput,
     tlsTextInput,
+    authTextInput,
     scope,
   ])
 
@@ -438,6 +451,7 @@ export function SettingsView({
     setScriptEditing(false)
     setProxyTextInput(false)
     setTlsTextInput(false)
+    setAuthTextInput(false)
     setHoveredCollectionIndex(null)
     setHoveredCategory(null)
     scrollRef.current?.scrollTo(0)
@@ -564,7 +578,7 @@ export function SettingsView({
           return
         }
         if (
-          category === "scripts" &&
+          (category === "scripts" || category === "auth") &&
           focus === "settings-content" &&
           keymap.getData("app.text-input")
         )
@@ -1111,6 +1125,27 @@ export function SettingsView({
                       scope === "global" ? "app" : "collection",
                     )
                   }
+                />
+              </>
+            )}
+            {scope === "collection" && section === "auth" && (
+              <>
+                <SettingsSectionHeader
+                  title="Auth"
+                  description="Default authentication for every request in this collection. A folder or request set to None sends no auth."
+                />
+                <CollectionAuth
+                  key={activeCollectionDir}
+                  auth={collectionAuth}
+                  activeEnv={activeEnv}
+                  focused={focus === "settings-content"}
+                  onRowFocus={(id) =>
+                    scrollRef.current?.scrollChildIntoView(id)
+                  }
+                  onExit={() => onPaneFocus("settings-sidebar")}
+                  onFocus={() => onPaneFocus("settings-content")}
+                  onTextInputFocusChange={setAuthTextInput}
+                  onChange={(auth) => onCollectionSettingsChange({ auth })}
                 />
               </>
             )}

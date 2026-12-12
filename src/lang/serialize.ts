@@ -120,7 +120,7 @@ export function serializeRequest(req: Request): string {
 
   out += serializeScriptFields({ tests: req.tests })
 
-  if (req.auth && req.auth.type !== "none") {
+  if (req.auth && req.auth.type !== "inherit") {
     out += yaml.dump(
       { auth: authToObj(req.auth) },
       { lineWidth: -1, noRefs: true },

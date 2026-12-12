@@ -32,9 +32,14 @@ import {
   saveFolder,
   saveSettings,
 } from "../filestore"
+import {
+  AUTH_INHERITANCE_VERSION,
+  ensureAuthInheritance,
+} from "../filestore/migrate"
 import { publishImportFiles } from "./importFiles"
 import { formatJson } from "../lang/formatJson"
 import type {
+  Auth,
   Collection,
   CollectionItem,
   Environment,
@@ -44,6 +49,27 @@ import { validateEnvironment } from "../env/save"
 import { validateFilenameSegment } from "../userPath"
 import { ensureCollectionGitignore } from "../filestore/bootstrap"
 import { validateId, validateRequestBasename } from "../requestId"
+
+// Existing collections keep their own auth, so the imported collection auth
+// (or none) moves to the top-level items that would otherwise inherit it.
+function withCollectionAuth(
+  items: CollectionItem[],
+  auth: Auth,
+): CollectionItem[] {
+  return items.map((item) => {
+    if (item.type === "folder") {
+      const current = item.data.overrides?.auth
+      if (current && current.type !== "inherit") return item
+      return {
+        ...item,
+        data: { ...item.data, overrides: { ...item.data.overrides, auth } },
+      }
+    }
+    const current = item.data.auth
+    if (current && current.type !== "inherit") return item
+    return { ...item, data: { ...item.data, auth } }
+  })
+}
 
 function serializeEnv(env: Environment): string {
   let out = ""
@@ -342,6 +368,19 @@ export async function runImport(options: ImportOptions): Promise<{
       options.destination?.parentDir ?? outputDir,
       result.collection.id,
     )
+  const intoExisting =
+    options.destination?.kind === "current" || existsSync(collDir)
+  // Never let imported items inherit the destination's credentials.
+  if (intoExisting) {
+    const { auth, ...collection } = result.collection
+    result = {
+      ...result,
+      collection: {
+        ...collection,
+        items: withCollectionAuth(collection.items, auth ?? { type: "none" }),
+      },
+    }
+  }
   const hasScripts = Boolean(
     result.collection.scripts ||
     result.collection.tests ||
@@ -397,6 +436,9 @@ export async function runImport(options: ImportOptions): Promise<{
         !lstatSync(collDir).isDirectory()
       )
         throw new Error("Import target is not a directory")
+      // Upgrade older collections before adding items that use new auth
+      // rules; a later upgrade would turn their inherited auth into none.
+      await ensureAuthInheritance(collDir)
       stage = await mkdtemp(join(collDir, ".noodle-import-"))
     }
     const output = stage ?? collDir
@@ -426,6 +468,8 @@ export async function runImport(options: ImportOptions): Promise<{
       await saveSettings(collDir, {
         ...settings,
         collectionId: settings.collectionId ?? randomUUID(),
+        ...(newCollection ? { schemaVersion: AUTH_INHERITANCE_VERSION } : {}),
+        ...(result.collection.auth ? { auth: result.collection.auth } : {}),
         ...(result.collection.scripts
           ? { scripts: result.collection.scripts }
           : {}),

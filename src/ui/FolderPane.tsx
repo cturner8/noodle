@@ -139,7 +139,7 @@ export function FolderPane({
     )
     const hasAuth =
       folder?.overrides?.auth?.type !== undefined &&
-      folder.overrides.auth.type !== "none"
+      folder.overrides.auth.type !== "inherit"
     const tabs = [
       { id: "meta", label: "General" },
       { id: "headers", label: hasHeaders ? "Headers \u2022" : "Headers" },
@@ -360,10 +360,11 @@ export function FolderPane({
                 {activeTab === "auth" && (
                   <box style={{ flexDirection: "column", gap: 1, padding: 1 }}>
                     <text fg={theme.textMuted}>
-                      Auth applied to every request inside this folder.
+                      Auth for requests in this folder. Inherit uses the parent
+                      folder or collection; None sends no auth.
                     </text>
                     <AuthEditor
-                      auth={folder.overrides?.auth ?? { type: "none" }}
+                      auth={folder.overrides?.auth ?? { type: "inherit" }}
                       editState={editState}
                       inEdit={inEdit}
                       browseActive={browseActive}
@@ -392,7 +393,7 @@ export function FolderPane({
                             }
                           : undefined
                       }
-                      showInherit={false}
+                      showInherit={true}
                     />
                   </box>
                 )}

@@ -342,12 +342,14 @@ describe("folderEqual", () => {
     expect(folderEqual(makeFolder(), makeFolder())).toBe(true)
   })
 
-  it("returns true when one folder has none auth and other has no overrides", () => {
-    const a = makeFolder({
-      overrides: { auth: { type: "none" } },
-    })
+  it("treats a missing folder auth as inherit, not none", () => {
     const b = makeFolder()
-    expect(folderEqual(a, b)).toBe(true)
+    expect(
+      folderEqual(makeFolder({ overrides: { auth: { type: "inherit" } } }), b),
+    ).toBe(true)
+    expect(
+      folderEqual(makeFolder({ overrides: { auth: { type: "none" } } }), b),
+    ).toBe(false)
   })
 
   it("treats missing and empty AWS session tokens as equal", () => {

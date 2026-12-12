@@ -21,21 +21,14 @@ export function mergeFolderOverrides(
   requestPath: string,
 ): Request {
   const parts = requestPath.split("/")
-
-  if (parts.length <= 1) return request
-
-  const segments: string[] = []
-  for (let i = 0; i < parts.length - 1; i++) {
-    segments.push(parts.slice(0, i + 1).join("/"))
-  }
-
   const folders: Folder[] = []
-  for (const seg of segments) {
-    const folder = findFolderByPath(collection.items, seg)
+  for (let i = 1; i < parts.length; i++) {
+    const folder = findFolderByPath(
+      collection.items,
+      parts.slice(0, i).join("/"),
+    )
     if (folder) folders.push(folder)
   }
-
-  if (folders.length === 0) return request
 
   let mergedHeaders: Record<string, KvEntry> = {}
   for (const folder of folders) {
@@ -48,29 +41,20 @@ export function mergeFolderOverrides(
     }
   }
 
-  const requestAuth: Auth = request.auth ?? { type: "none" }
-
-  if (requestAuth.type === "inherit") {
-    const reversed = [...folders].reverse()
-    for (const folder of reversed) {
-      if (folder.overrides?.auth && folder.overrides.auth.type !== "none") {
-        return {
-          ...request,
-          headers: { ...mergedHeaders, ...request.headers },
-          auth: folder.overrides.auth,
-        }
-      }
-    }
-    return {
-      ...request,
-      headers: { ...mergedHeaders, ...request.headers },
-      auth: { type: "none" },
-    }
-  }
+  // Search request, nearest folder to outermost, then collection; none stops it.
+  const chain = [
+    request.auth,
+    ...folders.reverse().map((folder) => folder.overrides?.auth),
+    collection.auth,
+  ]
+  const auth: Auth = chain.find(
+    (item) => item !== undefined && item.type !== "inherit",
+  ) ?? { type: "none" }
+  if (folders.length === 0 && auth === request.auth) return request
 
   return {
     ...request,
     headers: { ...mergedHeaders, ...request.headers },
-    auth: requestAuth,
+    auth,
   }
 }

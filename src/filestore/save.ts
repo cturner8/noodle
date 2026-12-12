@@ -7,7 +7,8 @@ import {
   parseCollectionHooks,
   resolveCollectionHooks,
 } from "../collectionHooks"
-import { loadCollection } from "./load"
+import { loadCollection, loadSettings } from "./load"
+import { authToObj } from "../lang/auth"
 import type { CollectionSettings, Folder, Request } from "../schema"
 import {
   parseScripts,
@@ -136,6 +137,12 @@ export async function saveSettings(
   }
 
   const data: Record<string, unknown> = {}
+  // Never drop the migration marker when a caller saves stale settings.
+  const schemaVersion =
+    settings.schemaVersion ??
+    (await loadSettings(dir).catch(() => ({}) as CollectionSettings))
+      .schemaVersion
+  if (schemaVersion !== undefined) data.schema_version = schemaVersion
   if (settings.hooks !== undefined) {
     const hooks = parseCollectionHooks(
       Object.fromEntries(
@@ -184,6 +191,11 @@ export async function saveSettings(
       cookies.enabled = settings.cookies.enabled
     }
     if (Object.keys(cookies).length > 0) data.cookies = cookies
+  }
+  if (settings.auth && settings.auth.type !== "none") {
+    if (settings.auth.type === "inherit")
+      throw new Error('filestore.saveSettings: invalid auth.type "inherit"')
+    data.auth = authToObj(settings.auth)
   }
 
   const scriptFields = serializeScriptFields({

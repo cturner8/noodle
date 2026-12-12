@@ -21,6 +21,7 @@ import {
   saveSettings,
   ensureCollectionBootstrapped,
 } from "../filestore"
+import { ensureAuthInheritance } from "../filestore/migrate"
 import { formatJson } from "../lang/formatJson"
 import { extractFileErrors } from "../filestore/load"
 import { lang } from "../lang"
@@ -449,6 +450,7 @@ export async function collectionList(
   }
   const collection = await filestore.loadCollection(absolutePath, {
     loadScripts: false,
+    migrate: false,
   })
   return { path: absolutePath, tree: collectionTree(collection.items) }
 }
@@ -456,8 +458,13 @@ export async function collectionInspect(
   path: string,
 ): Promise<CollectionInspectResult> {
   const absolutePath = await requireCollectionRoot(path)
-  const collection = await filestore.loadCollection(absolutePath)
+  const collection = await filestore.loadCollection(absolutePath, {
+    migrate: false,
+  })
   const requests = flattenRequests(collection.items)
+  const settings = await loadSettings(absolutePath)
+  // Collection auth can hold literal credentials; keep it out of output.
+  delete settings.auth
   const countFolders = (items: CollectionItem[]): number =>
     items.reduce(
       (n, item) =>
@@ -471,7 +478,7 @@ export async function collectionInspect(
     environments: await env.listEnvironments(
       join(absolutePath, ".environments"),
     ),
-    settings: await loadSettings(absolutePath),
+    settings,
     tree: collectionTree(collection.items),
   }
 }
@@ -538,6 +545,7 @@ async function auditFile(
           (
             await filestore.loadCollection(root, {
               loadScripts: false,
+              migrate: false,
             })
           ).items,
           settings.hooks,
@@ -649,6 +657,21 @@ export async function collectionAudit(
   await requireCollectionRoot(root)
   const issues: AuditIssue[] = []
   const scriptSources = createScriptSourceResolver(root, true)
+  // Canonical saves omit inherited auth, so upgrade older collections first.
+  const canFix =
+    fix &&
+    (await ensureAuthInheritance(root).then(
+      () => true,
+      (error: unknown) => {
+        issues.push({
+          path: "settings.yml",
+          kind: "settings",
+          message: `auth upgrade failed, so no files were fixed: ${errorMessage(error)}`,
+          fixed: false,
+        })
+        return false
+      },
+    ))
   async function walk(dir: string): Promise<void> {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
       if (entry.isDirectory()) {
@@ -661,14 +684,14 @@ export async function collectionAudit(
         entry.name.endsWith(".env") &&
         dirname(file) === join(root, ".environments")
       )
-        await auditFile(file, root, fix, issues, scriptSources)
+        await auditFile(file, root, canFix, issues, scriptSources)
       else if (
         (entry.name === "settings.yml" &&
           file === join(root, "settings.yml")) ||
         (entry.name !== "settings.yml" &&
           (entry.name === "folder.yml" || entry.name.endsWith(".yml")))
       )
-        await auditFile(file, root, fix, issues, scriptSources)
+        await auditFile(file, root, canFix, issues, scriptSources)
     }
   }
   await walk(root)
@@ -1157,6 +1180,7 @@ async function prepareCollectionRun(
     delayMs = 0,
     dataPath,
   }: CollectionRunSelection,
+  preview = false,
 ) {
   let selected = 0
   try {
@@ -1165,6 +1189,7 @@ async function prepareCollectionRun(
     const dir = await requireCollectionRoot(path)
     const collection = await filestore.loadCollection(dir, {
       loadScripts: false,
+      migrate: !preview,
     })
     let settings: CollectionSettings
     try {
@@ -1215,6 +1240,7 @@ async function prepareCollectionRun(
       dir,
       collection: {
         ...collection,
+        auth: settings.auth,
         scripts: settings.scripts,
         tests: settings.tests,
       },
@@ -1242,7 +1268,7 @@ export async function previewCollectionRun(
   path: string,
   options: CollectionRunSelection,
 ): Promise<CollectionRunPreview> {
-  const plan = await prepareCollectionRun(path, options)
+  const plan = await prepareCollectionRun(path, options, true)
   if (!plan.ok) {
     // Parser diagnostics can quote request bodies, headers or settings.
     const error = plan.error
@@ -1472,6 +1498,7 @@ export async function requestCreate(
   const dir = await requireCollectionRoot(collectionDir)
   const path = join(dir, `${id}.yml`)
   if (existsSync(path)) throw new Error(`request already exists: ${id}`)
+  await ensureAuthInheritance(dir)
   await saveRequest(
     dir,
     {

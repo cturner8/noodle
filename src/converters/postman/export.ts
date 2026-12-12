@@ -401,10 +401,12 @@ export function exportPostman(collection: Collection): PostmanExportResult {
       }
     })
 
+  const auth = postmanAuth(collection.auth)
   return {
     document: {
       info: { name: collection.name, schema: POSTMAN_SCHEMA },
       item: items(collection.items),
+      ...(auth ? { auth } : {}),
     },
     operationCount,
   }

@@ -23,7 +23,7 @@ One request per file. Fields:
 | `body` | no | string | n/a | Raw request body. Omit if no body |
 | `form_data` | no | list | n/a | Multipart form entries. Omit if empty |
 | `file_path` | no | string | n/a | Path to file for binary uploads. `@/` starts at the user's home directory |
-| `auth` | no | map | n/a | Auth config. Omit for no auth |
+| `auth` | no | map | inherit | Auth config. Omit to inherit folder or collection auth; use `type: none` for no auth |
 | `tls` | no | map | n/a | Per-request TLS override. Supports only `verify: true|false` |
 | `scripts` | no | map | n/a | Optional string-valued inline `pre` and `post` phases |
 | `tests` | no | string | n/a | Inline synchronous or async programmable tests, evaluated after declarative assertions |
@@ -1035,7 +1035,7 @@ auth:
   token: $TOKEN
 ```
 
-All four sections (`meta`, `tags`, `headers`, `auth`) are optional. Omit `meta` to use the directory name as display name. Omit `seq` to sort alphabetically. Omit `headers`/`auth` for no overrides.
+All four sections (`meta`, `tags`, `headers`, `auth`) are optional. Omit `meta` to use the directory name as display name. Omit `seq` to sort alphabetically. Omit `headers` for no header overrides. Omit `auth` (or use `type: inherit`) to inherit auth; `type: none` sends no auth.
 
 ### Tag inheritance
 
@@ -1055,18 +1055,53 @@ If both define the same key, the request's value wins. Folder value is NOT appli
 
 ### Auth inheritance
 
-When a request has `auth: { type: inherit }`, use the nearest ancestor folder
-with a non-`none` auth override. Folder `type: none` and omitted folder auth do
-not stop the search. Folders cannot declare `type: inherit`; omitted request auth
-or request `type: none` disables auth for that request. Example:
+Requests and folders inherit auth by default. Omitted `auth` and
+`auth: { type: inherit }` mean the same thing. Noodle uses the first auth it
+finds in this order: the request, folders from the nearest to the outermost,
+then the collection `settings.yml`. `type: none` on a request or folder sends no
+auth and stops the search. Example:
 
 ```
+settings.yml            # auth: { type: bearer, token: $TOKEN }
 api/
-├── folder.yml          # auth: { type: bearer, token: $TOKEN }
-├── users/
-│   ├── folder.yml      # (no auth override)
-│   └── list.yml        # auth: { type: inherit } → inherits bearer from api/
+├── folder.yml          # (no auth override)
+├── list.yml            # (no auth) → inherits bearer from settings.yml
+└── public/
+    ├── folder.yml      # auth: { type: none }
+    └── health.yml      # (no auth) → no auth
 ```
+
+Collection `settings.yml` accepts the same `auth` fields as a request, except
+`type: inherit`:
+
+```yaml
+# settings.yml
+auth:
+  type: bearer
+  token: $TOKEN
+```
+
+Keep credentials in secret environment variables. Postman import and export
+keep collection auth. When you import into an existing collection, Noodle copies
+the source collection auth, or `type: none` when the source has none, to the
+imported top-level folders and requests that would inherit. Imported requests
+never receive the destination collection's credentials. OpenAPI operations
+without declared security inherit; `security: []`, an empty requirement, or a
+requirement that Noodle cannot map imports as `type: none`. `collection inspect`
+does not print collection auth.
+
+#### Upgrade from earlier versions
+
+Before this release, omitted request auth meant no auth and folder
+`type: none` did not stop inheritance. The first time Noodle loads an older
+collection, it rewrites it once so every request keeps its auth: it adds
+`auth: { type: none }` to requests without auth under a folder with auth, removes
+folder `type: none`, and adds `schema_version: 2` to `settings.yml`. Do not
+remove `schema_version`. `collection run --dry-run`, `collection list`,
+`collection inspect`, and read-only browse mode do not rewrite files.
+`request create`, `collection audit --fix`, and imports into an existing
+collection upgrade it first. They fail, or audit fixes nothing, when an older
+collection has invalid files; repair them and run the command again.
 
 ## Environment file (`.env`)
 
@@ -1110,12 +1145,16 @@ With CSV/JSON data, the sequence runs once per row. Setup, main requests, and te
 
 Single file at collection root:
 ```yaml
+schema_version: 2
 collection_id: 123e4567-e89b-42d3-a456-426614174000
 name: Payments API
 description: |-
   Requests for the payments platform.
 timeline_max_entries: 50
 environment: development
+auth:
+  type: bearer
+  token: $TOKEN
 cookies:
   enabled: true
 proxy:
@@ -1136,6 +1175,8 @@ tls:
       secret_id: 123e4567-e89b-42d3-a456-426614174001
 ```
 
+- `schema_version`: written by Noodle after the one-time auth upgrade; keep it. See [auth inheritance](#auth-inheritance)
+- `auth`: optional default auth for every request that inherits it. Accepts the request auth fields except `type: inherit`
 - `collection_id`: generated UUID used to keep OS-vault accounts stable when the collection moves; preserve it and do not copy one collection's ID into another
 - `scripts`: optional inline `pre` and/or `post` blocks inherited by every request
 - `tests`: optional inline tests inherited by every request

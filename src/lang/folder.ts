@@ -73,9 +73,8 @@ export function parseFolder(yamlText: string): {
     if (raw.headers !== undefined) {
       overrides.headers = parseKvMap(raw.headers, "headers", "lang.parseFolder")
     }
-    if (raw.auth !== undefined) {
-      overrides.auth = parseAuth(raw.auth, "lang.parseFolder", false)
-    }
+    const auth = parseAuth(raw.auth, "lang.parseFolder", true)
+    if (auth.type !== "inherit") overrides.auth = auth
   }
 
   return {
@@ -132,7 +131,7 @@ export function serializeFolder(folder: Folder): string {
         }
       }
     }
-    if (o.auth) {
+    if (o.auth && o.auth.type !== "inherit") {
       out += yaml.dump(
         { auth: authToObj(o.auth) },
         { lineWidth: -1, noRefs: true },

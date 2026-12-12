@@ -617,8 +617,15 @@ export async function mapCollection(
     environments.push({ name: "default", vars: envVars })
   }
 
+  const auth = mapAuth(col.auth as AuthMember | undefined)
   return {
-    collection: { id: collectionId, name, items: rootItems, ...fields },
+    collection: {
+      id: collectionId,
+      name,
+      items: rootItems,
+      ...fields,
+      ...(auth.type !== "none" && auth.type !== "inherit" ? { auth } : {}),
+    },
     environments,
     ...(warnings.length ? { warnings } : {}),
   }

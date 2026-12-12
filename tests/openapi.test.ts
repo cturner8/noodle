@@ -129,7 +129,6 @@ function makeNormalized(over: Partial<Normalized> = {}): Normalized {
     info: { title: "Test API" },
     servers: [{ url: "https://api.example.com" }],
     paths: {},
-    security: [],
     components: { securitySchemes: {} },
     ...over,
   } as Normalized
@@ -273,7 +272,7 @@ describe("mapCollection — operations & methods", () => {
     expect(reqs(c)[0].url).toBe("/users/:id")
   })
 
-  it("initializes headers, params as empty and body as undefined and auth as none", () => {
+  it("initializes headers, params as empty and body as undefined and auth as inherit", () => {
     const c = mapCollection(
       makeNormalized({
         paths: { "/x": { get: { operationId: "getX" } } },
@@ -283,7 +282,7 @@ describe("mapCollection — operations & methods", () => {
     expect(r.headers).toEqual({})
     expect(r.params).toEqual([])
     expect(r.body).toBeUndefined()
-    expect(r.auth).toEqual({ type: "none" })
+    expect(r.auth).toEqual({ type: "inherit" })
   })
 })
 
@@ -478,7 +477,7 @@ describe("mapCollection — auth resolution", () => {
     })
   })
 
-  it("maps oauth2 to none", () => {
+  it("maps unsupported oauth2 to none", () => {
     const c = mapCollection(
       makeNormalized({
         components: { securitySchemes: { oauth: oauth2 } },
@@ -667,6 +666,26 @@ describe("mapCollection — auth resolution", () => {
     expect(reqs(c)[0].auth).toEqual({ type: "bearer", token: "$token" })
   })
 
+  it("top-level security: [] means no auth required", () => {
+    const c = mapCollection(
+      makeNormalized({
+        security: [],
+        paths: { "/x": { get: { operationId: "getX" } } },
+      }),
+    )
+    expect(reqs(c)[0].auth).toEqual({ type: "none" })
+  })
+
+  it("security: [{}] means no auth required without a warning callback", () => {
+    const c = mapCollection(
+      makeNormalized({
+        security: [{}],
+        paths: { "/x": { get: { operationId: "getX" } } },
+      }),
+    )
+    expect(reqs(c)[0].auth).toEqual({ type: "none" })
+  })
+
   it("op.security: [] (empty array) means no auth required", () => {
     const c = mapCollection(
       makeNormalized({
@@ -713,7 +732,7 @@ describe("mapCollection — auth resolution", () => {
     expect(reqs(c)[0].auth).toEqual({ type: "bearer", token: "$token" })
   })
 
-  it("falls to none when no security anywhere", () => {
+  it("falls to inherit when no security anywhere", () => {
     const c = mapCollection(
       makeNormalized({
         components: { securitySchemes: { bearerAuth: bearer } },
@@ -721,7 +740,7 @@ describe("mapCollection — auth resolution", () => {
         paths: { "/x": { get: { operationId: "getX" } } },
       }),
     )
-    expect(reqs(c)[0].auth).toEqual({ type: "none" })
+    expect(reqs(c)[0].auth).toEqual({ type: "inherit" })
   })
 
   it("skips a security requirement that is not a mapping", () => {

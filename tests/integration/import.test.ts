@@ -28,6 +28,88 @@ describe("import — integration", () => {
     return dir
   }
 
+  it("stores Postman collection auth or moves it into an existing collection", async () => {
+    const root = tempDir()
+    const specPath = join(root, "auth.postman_collection.json")
+    await writeFile(
+      specPath,
+      JSON.stringify({
+        info: {
+          name: "Auth API",
+          schema:
+            "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+        },
+        auth: {
+          type: "bearer",
+          bearer: [{ key: "token", value: "{{TOKEN}}", type: "string" }],
+        },
+        item: [
+          { name: "Me", request: { method: "GET", url: "https://x.test/me" } },
+        ],
+      }),
+    )
+    const { runImport } = await import("../../src/app/import")
+    const created = await runImport({
+      source: specPath,
+      format: "postman",
+      destination: { kind: "new", parentDir: root },
+    })
+    const settings = readFileSync(join(created.path, "settings.yml"), "utf8")
+    expect(settings).toContain("schema_version: 2\n")
+    expect(settings).toContain("auth:\n  type: bearer\n  token: $TOKEN\n")
+    expect(
+      readFileSync(join(created.path, "get-me.yml"), "utf8"),
+    ).not.toContain("auth")
+
+    const currentDir = join(root, "current")
+    await mkdir(currentDir)
+    await writeFile(join(currentDir, "settings.yml"), "schema_version: 2\n")
+    await runImport({
+      source: specPath,
+      format: "postman",
+      destination: { kind: "current", collectionDir: currentDir },
+    })
+    expect(
+      readFileSync(join(currentDir, "settings.yml"), "utf8"),
+    ).not.toContain("auth")
+    expect(readFileSync(join(currentDir, "get-me.yml"), "utf8")).toContain(
+      "auth:\n  type: bearer\n  token: $TOKEN\n",
+    )
+
+    // Imported requests never inherit the destination collection's auth.
+    const securedDir = join(root, "secured")
+    await mkdir(securedDir)
+    await writeFile(
+      join(securedDir, "settings.yml"),
+      "schema_version: 2\nauth:\n  type: bearer\n  token: $MINE\n",
+    )
+    const plainPath = join(root, "plain.postman_collection.json")
+    await writeFile(
+      plainPath,
+      JSON.stringify({
+        info: {
+          name: "Plain",
+          schema:
+            "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+        },
+        item: [
+          {
+            name: "Hook",
+            request: { method: "POST", url: "https://third-party.test/hook" },
+          },
+        ],
+      }),
+    )
+    await runImport({
+      source: plainPath,
+      format: "postman",
+      destination: { kind: "current", collectionDir: securedDir },
+    })
+    expect(readFileSync(join(securedDir, "post-hook.yml"), "utf8")).toContain(
+      "auth:\n  type: none\n",
+    )
+  })
+
   it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     "keeps a committed import successful when stage cleanup fails",
     async () => {

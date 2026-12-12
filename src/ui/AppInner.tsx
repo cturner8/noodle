@@ -57,6 +57,7 @@ import { useResponse } from "../hooks/useResponse"
 import type { SendCompleteResult } from "../hooks/useResponse"
 import type {
   AppProxySettings,
+  Auth,
   CollectionProxySettings,
   CollectionSettings,
   CollectionTlsSettings,
@@ -200,6 +201,7 @@ export function AppInner({
   collectionProxy,
   collectionProxyCredentials,
   collectionTls,
+  collectionAuth,
   tlsPassphrases,
   collectionHooks,
   collectionSettingsPending = false,
@@ -273,6 +275,7 @@ export function AppInner({
   collectionProxy?: CollectionProxySettings
   collectionProxyCredentials: ProxyCredentials
   collectionTls?: CollectionTlsSettings
+  collectionAuth?: Auth
   tlsPassphrases: Record<string, string>
   collectionHooks?: CollectionSettings["hooks"]
   collectionSettingsPending?: boolean
@@ -308,6 +311,7 @@ export function AppInner({
       | "cookies"
       | "scripts"
       | "tests"
+      | "auth"
     >,
     prepare?: PrepareScriptFields,
   ) => boolean
@@ -425,6 +429,7 @@ export function AppInner({
         ? {
             ...loadedCollection,
             hooks: collectionHooks,
+            auth: collectionAuth,
             scripts: collectionScripts.scripts,
             tests: collectionScripts.tests,
           }
@@ -432,6 +437,7 @@ export function AppInner({
     [
       loadedCollection,
       collectionHooks,
+      collectionAuth,
       collectionScripts?.scripts,
       collectionScripts?.tests,
     ],
@@ -2302,6 +2308,8 @@ export function AppInner({
             collectionProxy={collectionProxy}
             collectionProxyCredentials={collectionProxyCredentials}
             collectionTls={collectionTls}
+            collectionAuth={collectionAuth}
+            activeEnv={envState.activeEnv}
             tlsPassphrases={tlsPassphrases}
             collectionScripts={collectionScripts ?? collection ?? undefined}
             collectionScriptDraft={collectionScriptDraft}

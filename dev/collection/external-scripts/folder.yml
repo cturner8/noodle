@@ -6,8 +6,6 @@ meta:
 tags:
   - external-scripts
   - smoke
-auth:
-  type: none
 scripts:
   pre: ./external-scripts/folder-pre.js
   post: ./external-scripts/folder-post.js

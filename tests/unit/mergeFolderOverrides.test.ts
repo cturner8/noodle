@@ -159,7 +159,7 @@ describe("mergeFolderOverrides", () => {
     expect(result.auth).toEqual({ type: "none" })
   })
 
-  it("undefined request auth means no auth — does NOT look up folder", () => {
+  it("undefined request auth inherits folder auth", () => {
     const folder = makeFolder("auth", {
       auth: { type: "bearer", token: "tok123" },
     })
@@ -171,7 +171,7 @@ describe("mergeFolderOverrides", () => {
       items: [{ type: "folder", data: folder }],
     }
     const result = mergeFolderOverrides(req, col, "auth/login")
-    expect(result.auth).toEqual({ type: "none" })
+    expect(result.auth).toEqual({ type: "bearer", token: "tok123" })
   })
 
   it("inherit request auth uses folder auth when available", () => {
@@ -204,7 +204,7 @@ describe("mergeFolderOverrides", () => {
     const req = makeRequest({ auth: { type: "inherit" } })
     const col: Collection = { id: "c", name: "C", items: [] }
     const result = mergeFolderOverrides(req, col, "foo")
-    expect(result).toBe(req)
+    expect(result.auth).toEqual({ type: "none" })
   })
 
   it("inherit walks child→parent, picks deepest non-none folder auth", () => {
@@ -226,7 +226,7 @@ describe("mergeFolderOverrides", () => {
     expect(result.auth).toEqual({ type: "bearer", token: "child-tok" })
   })
 
-  it("inherit skips parent with none, picks child with bearer", () => {
+  it("inherit picks the nearest folder before a parent with none", () => {
     const child = makeFolder("api/v2", {
       auth: { type: "bearer", token: "tok" },
     })
@@ -243,7 +243,7 @@ describe("mergeFolderOverrides", () => {
     expect(result.auth).toEqual({ type: "bearer", token: "tok" })
   })
 
-  it("inherit picks parent auth when child is none", () => {
+  it("folder none stops inheritance from parent folders", () => {
     const child = makeFolder("api/v2", {
       auth: { type: "none" },
     })
@@ -259,6 +259,53 @@ describe("mergeFolderOverrides", () => {
       items: [{ type: "folder", data: parent }],
     }
     const result = mergeFolderOverrides(req, col, "api/v2/endpoint")
-    expect(result.auth).toEqual({ type: "basic", user: "admin", pass: "pw" })
+    expect(result.auth).toEqual({ type: "none" })
+  })
+
+  it("root request inherits collection auth", () => {
+    const req = makeRequest({ auth: { type: "inherit" } })
+    const col: Collection = {
+      id: "c",
+      name: "C",
+      items: [],
+      auth: { type: "bearer", token: "col" },
+    }
+    expect(mergeFolderOverrides(req, col, "root").auth).toEqual({
+      type: "bearer",
+      token: "col",
+    })
+  })
+
+  it("nested request inherits collection auth through folders", () => {
+    const child = makeFolder("api/v2", { headers: {} })
+    const parent = makeFolderData("api", { auth: { type: "inherit" } }, [
+      { type: "folder", data: child },
+    ])
+    const req = makeRequest({ auth: { type: "inherit" } })
+    const col: Collection = {
+      id: "c",
+      name: "C",
+      items: [{ type: "folder", data: parent }],
+      auth: { type: "bearer", token: "col" },
+    }
+    const result = mergeFolderOverrides(req, col, "api/v2/endpoint")
+    expect(result.auth).toEqual({ type: "bearer", token: "col" })
+  })
+
+  it("folder none and request none stop collection auth", () => {
+    const folder = makeFolder("open", { auth: { type: "none" } })
+    const col: Collection = {
+      id: "c",
+      name: "C",
+      items: [{ type: "folder", data: folder }],
+      auth: { type: "bearer", token: "col" },
+    }
+    const inherited = makeRequest({ auth: { type: "inherit" } })
+    expect(mergeFolderOverrides(inherited, col, "open/x").auth).toEqual({
+      type: "none",
+    })
+    expect(mergeFolderOverrides(makeRequest(), col, "root").auth).toEqual({
+      type: "none",
+    })
   })
 })

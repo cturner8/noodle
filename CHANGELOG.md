@@ -4,6 +4,20 @@ All notable changes to Noodle are documented in this file.
 
 ## [Unreleased]
 
+### ✨ Features
+
+- Set authentication once for a whole collection in Collection Settings > Auth or `auth` in `settings.yml`. Requests and folders inherit it by default. Noodle searches the request, then folders from the nearest to the outermost, then the collection. `type: none` on a request or folder sends no auth and stops the search. Folder Auth now offers and defaults to Inherit.
+- Import and export Postman collection-level auth. Importing into an existing collection copies the source collection auth, or `none`, to the imported top-level folders and requests, so imported requests never send the destination collection's credentials. `collection inspect` does not print collection auth.
+- New requests from the TUI, `request create`, and OpenAPI, Swagger, and Insomnia imports inherit auth unless the source sets it.
+
+### ⚠️ Upgrade notes
+
+- The first time this version loads an older collection, it rewrites it once so every request keeps its auth. Requests without auth under a folder with auth get `auth: { type: none }`, folder `auth: { type: none }` is removed, and `settings.yml` gets `schema_version: 2`. Commit these changes. Older Noodle versions reject a `settings.yml` that has `schema_version` or `auth`.
+
+### 📚 Documentation
+
+- Update the `noodle-use` skill with collection-level auth, inheritance order, import behavior, and the one-time upgrade.
+
 ## [1.1.0] - 2026-12-08
 
 Noodle 1.1.0 shows response bodies while they arrive and parses Server-Sent Events into a Visual view with one row per event. The new `noodle request run --stream` option pipes a body or SSE events to stdout as they arrive, and Ctrl+C now ends a running `request run` cleanly with exit `130`.

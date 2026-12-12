@@ -502,10 +502,10 @@ function parseOAuth2(raw: Record<string, unknown>, path: string): OAuth2Auth {
 
 export function parseAuth(
   value: unknown,
-  prefix: "lang.parseRequest" | "lang.parseFolder",
+  prefix: "lang.parseRequest" | "lang.parseFolder" | "settings.yml",
   allowInherit: boolean,
 ): Auth {
-  if (value === undefined) return { type: "none" }
+  if (value === undefined) return { type: allowInherit ? "inherit" : "none" }
   const raw = mapping(value, `${prefix}: "auth"`)
   if (raw.type === "none") return { type: "none" }
   if (raw.type === "inherit") {

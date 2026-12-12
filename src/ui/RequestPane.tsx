@@ -617,7 +617,7 @@ export function RequestPane({
                   )}
                   {activeTab === "auth" && (
                     <AuthEditor
-                      auth={request?.auth ?? { type: "none" }}
+                      auth={request?.auth ?? { type: "inherit" }}
                       editState={editState}
                       inEdit={inEdit}
                       browseActive={browseActive}

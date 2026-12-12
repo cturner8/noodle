@@ -201,7 +201,7 @@ export function useCollectionFileActions({
         headers: {},
         params: synced.params,
         pathParams,
-        auth: { type: "none" },
+        auth: { type: "inherit" },
         bodyType: "none",
         body: "",
       }
