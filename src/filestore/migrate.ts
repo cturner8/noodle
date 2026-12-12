@@ -74,8 +74,15 @@ export async function migrateAuthInheritance(
       const path = join(dir, `${request.id}.yml`)
       const raw = await readFile(path, "utf8")
       const parsed = yaml.load(raw)
-      if (parsed && typeof parsed === "object" && Object.hasOwn(parsed, "auth"))
+      if (
+        parsed &&
+        typeof parsed === "object" &&
+        Object.hasOwn(parsed, "auth")
+      ) {
+        // Another load may have migrated this file since it was parsed.
+        request.auth = lang.parseRequest(request.id, raw).auth
         continue
+      }
       request.auth = { type: "none" }
       const newline = raw.includes("\r\n") ? "\r\n" : "\n"
       const separator = raw && !raw.endsWith("\n") ? newline : ""

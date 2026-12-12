@@ -959,7 +959,9 @@ export function App({
           loadCollectionProxyCredentials(dir, next.proxy),
           loadTlsPassphrases(dir, next.tls),
         ])
-        return next
+        // The proxy loader can create collection_id; keep it.
+        const { collectionId } = await loadSettings(dir)
+        return collectionId ? { ...next, collectionId } : next
       },
       (next) => {
         if (secrets) {

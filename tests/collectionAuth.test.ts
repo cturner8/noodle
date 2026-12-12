@@ -17,6 +17,7 @@ import {
   saveSettings,
 } from "../src/filestore"
 import { lang } from "../src/lang"
+import { migrateAuthInheritance } from "../src/filestore/migrate"
 import {
   collectionAudit,
   collectionInspect,
@@ -230,5 +231,17 @@ describe("auth inheritance migration", () => {
     await expect(
       filestore.loadCollection(dir, { loadScripts: false }),
     ).rejects.toThrow("filestore.loadSettings")
+  })
+
+  it("refreshes requests that another load migrated first", async () => {
+    await legacy()
+    const stale = await filestore.loadCollection(dir, { migrate: false })
+    expect(find(stale)("secure/plain").auth).toEqual({ type: "inherit" })
+    await writeFile(
+      join(dir, "secure", "plain.yml"),
+      `${request}auth:\n  type: none\n`,
+    )
+    expect(await migrateAuthInheritance(dir, stale.items)).toBe(true)
+    expect(find(stale)("secure/plain").auth).toEqual({ type: "none" })
   })
 })
