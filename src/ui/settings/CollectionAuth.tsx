@@ -36,6 +36,9 @@ export function CollectionAuth({
   const [row, setRow] = useState(0)
   const [editing, setEditing] = useState(false)
   const [editValue, setEditValue] = useState("")
+  // Mirrors editing so handlers in one event see a commit made earlier in it.
+  const editingRef = useRef(editing)
+  editingRef.current = editing
   const [selectOpen, setSelectOpen] = useState(false)
   const count = authRowCount(value)
 
@@ -49,8 +52,20 @@ export function CollectionAuth({
       !save(updateAuthField(value, definition.field, editValue))
     )
       return false
+    editingRef.current = false
     setEditing(false)
     return true
+  }
+  // Apply the open text field before another field changes, so the second
+  // save does not undo the first.
+  const withDraft = (): Auth => {
+    if (!editingRef.current) return value
+    editingRef.current = false
+    setEditing(false)
+    const definition = authFieldAtRow(value, row)
+    return definition?.kind === "text" || definition?.kind === "parameters"
+      ? updateAuthField(value, definition.field, editValue)
+      : value
   }
   const move = (next: number) => {
     if (next < 0 || next >= count) onExit()
@@ -71,7 +86,7 @@ export function CollectionAuth({
   // Save the open field when focus leaves or the editor unmounts.
   const leave = useRef(() => {})
   leave.current = () => {
-    if (editing) commit()
+    if (editingRef.current) commit()
   }
   useEffect(() => {
     if (!focused) leave.current()
@@ -81,7 +96,7 @@ export function CollectionAuth({
   const focusRow = (next: number) => {
     onFocus()
     if (next === row) return true
-    if (editing && !commit()) return false
+    if (editingRef.current && !commit()) return false
     setRow(next)
     return true
   }
@@ -180,12 +195,15 @@ export function CollectionAuth({
         theme={theme}
         activeEnv={activeEnv}
         idPrefix="settings-auth"
-        onAuthTypeChange={(type) => save(defaultAuth(type))}
+        onAuthTypeChange={(type) => {
+          withDraft()
+          save(defaultAuth(type))
+        }}
         onApiKeyPlacementChange={(placement) =>
-          save(updateAuthField(value, "placement", placement))
+          save(updateAuthField(withDraft(), "placement", placement))
         }
         onAuthFieldChange={(_, field, next) =>
-          save(updateAuthField(value, field, next))
+          save(updateAuthField(withDraft(), field, next))
         }
         onSelectOpenChange={setSelectOpen}
         onFocusRow={focusRow}

@@ -1,5 +1,12 @@
 import { randomUUID } from "node:crypto"
-import { readFile, rename, unlink, writeFile } from "node:fs/promises"
+import {
+  chmod,
+  readFile,
+  rename,
+  stat,
+  unlink,
+  writeFile,
+} from "node:fs/promises"
 import { join } from "node:path"
 import * as yaml from "../yaml"
 import { lang } from "../lang"
@@ -17,9 +24,8 @@ export async function migrateAuthInheritance(
   dir: string,
   items: CollectionItem[],
 ): Promise<boolean> {
-  const settings = await loadSettings(dir).catch(() => undefined)
-  if (!settings || (settings.schemaVersion ?? 1) >= AUTH_INHERITANCE_VERSION)
-    return false
+  const settings = await loadSettings(dir)
+  if ((settings.schemaVersion ?? 1) >= AUTH_INHERITANCE_VERSION) return false
   const visit = async (
     entries: CollectionItem[],
     inherited: boolean,
@@ -98,7 +104,13 @@ export async function migrateAuthInheritance(
   ) {
     const temporaryPath = join(dir, `.settings.${randomUUID()}.tmp`)
     try {
-      await writeFile(temporaryPath, next, "utf8")
+      // Keep the original mode: settings.yml can hold collection auth.
+      const mode = await stat(path).then(
+        (info) => info.mode & 0o777,
+        () => undefined,
+      )
+      await writeFile(temporaryPath, next, { encoding: "utf8", mode: 0o600 })
+      if (mode !== undefined) await chmod(temporaryPath, mode)
       await rename(temporaryPath, path)
     } catch (e) {
       await unlink(temporaryPath).catch(() => {})

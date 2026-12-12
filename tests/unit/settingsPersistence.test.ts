@@ -1,6 +1,9 @@
 import { describe, expect, it } from "bun:test"
 import type { CollectionSettings } from "../../src/schema"
-import { queueCollectionSettingsSave } from "../../src/ui/settings/settingsPersistence"
+import {
+  queueCollectionSettingsReload,
+  queueCollectionSettingsSave,
+} from "../../src/ui/settings/settingsPersistence"
 
 function deferred(): {
   promise: Promise<void>
@@ -224,5 +227,57 @@ describe("queueCollectionSettingsSave", () => {
     expect(state.persistedSettings.current).toEqual({
       environment: "production",
     })
+  })
+})
+
+describe("queueCollectionSettingsReload", () => {
+  it("reloads after queued saves and keeps later edits on top", async () => {
+    const state = persistence({ environment: "old" })
+    const save = deferred()
+    const saved: CollectionSettings[] = []
+    const rendered: CollectionSettings[] = []
+    void queueCollectionSettingsSave(
+      state,
+      "/collection",
+      (settings) => ({ ...settings, timelineMaxEntries: 5 }),
+      async (_, settings) => {
+        await save.promise
+        saved.push(settings)
+      },
+      (settings) => rendered.push(settings),
+      () => {},
+    )
+    let reads = 0
+    const reload = queueCollectionSettingsReload(
+      state,
+      "/collection",
+      async () => {
+        reads++
+        return { auth: { type: "bearer", token: "$NEW" } }
+      },
+      (settings) => rendered.push(settings),
+      () => {},
+    )
+    const edit = queueCollectionSettingsSave(
+      state,
+      "/collection",
+      (settings) => ({ ...settings, environment: "dev" }),
+      async (_, settings) => {
+        saved.push(settings)
+      },
+      (settings) => rendered.push(settings),
+      () => {},
+    )
+    await flush()
+    expect(reads).toBe(0)
+    save.resolve()
+    await reload
+    await edit
+    expect(reads).toBe(1)
+    expect(saved.at(-1)).toEqual({
+      auth: { type: "bearer", token: "$NEW" },
+      environment: "dev",
+    })
+    expect(state.currentSettings.current).toEqual(saved.at(-1)!)
   })
 })

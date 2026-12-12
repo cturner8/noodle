@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
@@ -206,5 +214,21 @@ describe("auth inheritance migration", () => {
     expect(await readFile(join(dir, "secure", "plain.yml"), "utf8")).toBe(
       request,
     )
+  })
+
+  it("keeps the settings file mode when it adds the marker", async () => {
+    if (process.platform === "win32") return
+    await legacy()
+    await chmod(join(dir, "settings.yml"), 0o600)
+    await filestore.loadCollection(dir)
+    expect((await stat(join(dir, "settings.yml"))).mode & 0o777).toBe(0o600)
+  })
+
+  it("does not treat an unreadable marker as a finished upgrade", async () => {
+    await writeFile(join(dir, "plain.yml"), request)
+    await mkdir(join(dir, "settings.yml"))
+    await expect(
+      filestore.loadCollection(dir, { loadScripts: false }),
+    ).rejects.toThrow("filestore.loadSettings")
   })
 })

@@ -247,6 +247,20 @@ async function walk(
   return [...folders.map((f) => f.item), ...requests.map((r) => r.item)]
 }
 
+function throwFileErrors(fileErrors: CollectionFileError[]): void {
+  if (fileErrors.length === 0) return
+  const first = fileErrors[0]
+  const errMsg =
+    fileErrors.length === 1
+      ? `filestore.loadCollection: failed to parse "${first.file}": ${first.rawError}`
+      : `filestore.loadCollection: ${fileErrors.length} files failed to parse in collection:\n` +
+        fileErrors.map((f) => `• ${f.file}: ${f.message}`).join("\n")
+  const err = new Error(errMsg)
+  ;(err as unknown as { fileErrors: CollectionFileError[] }).fileErrors =
+    fileErrors
+  throw err
+}
+
 export async function loadCollection(
   dir: string,
   options: LoadOptions = {},
@@ -270,12 +284,18 @@ export async function loadCollection(
   const root = await realpath(dir)
   const fileErrors: CollectionFileError[] = []
   // Read the marker before parsing: the migration writes it last.
+  const migrate = !options.tolerant && options.migrate !== false
+  let markerError: unknown
   const legacy =
-    !options.tolerant &&
-    options.migrate !== false &&
+    migrate &&
     (await loadSettings(dir).then(
       (s) => (s.schemaVersion ?? 1) < AUTH_INHERITANCE_VERSION,
-      () => false,
+      (error: unknown) => {
+        // Invalid settings fail every later read too; an I/O error may not.
+        const cause = (error as { cause?: NodeJS.ErrnoException }).cause
+        if (typeof cause?.code === "string") markerError = error
+        return false
+      },
     ))
   let items = await walk(dir, "", new Set(), root, options, fileErrors)
   let settings: CollectionSettings = {}
@@ -292,18 +312,9 @@ export async function loadCollection(
     }
   }
 
-  if (fileErrors.length > 0) {
-    const first = fileErrors[0]
-    const errMsg =
-      fileErrors.length === 1
-        ? `filestore.loadCollection: failed to parse "${first.file}": ${first.rawError}`
-        : `filestore.loadCollection: ${fileErrors.length} files failed to parse in collection:\n` +
-          fileErrors.map((f) => `• ${f.file}: ${f.message}`).join("\n")
-    const err = new Error(errMsg)
-    ;(err as unknown as { fileErrors: CollectionFileError[] }).fileErrors =
-      fileErrors
-    throw err
-  }
+  throwFileErrors(fileErrors)
+  // A failed read is not a finished upgrade.
+  if (markerError) throw markerError
   if (legacy) {
     const migrated = await migrateAuthInheritance(dir, items).catch(
       (e: unknown) => {
@@ -317,8 +328,10 @@ export async function loadCollection(
       },
     )
     // Another process migrated after this load parsed the old files.
-    if (!migrated)
+    if (!migrated) {
       items = await walk(dir, "", new Set(), root, options, fileErrors)
+      throwFileErrors(fileErrors)
+    }
   }
 
   return {

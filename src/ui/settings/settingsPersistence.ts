@@ -12,7 +12,7 @@ export interface CollectionSettingsPersistence {
   pendingUpdates: { current: CollectionSettingsUpdate[] }
 }
 
-function renderPendingSettings(
+export function renderPendingSettings(
   persistence: CollectionSettingsPersistence,
   collectionDir: string,
   setSettings: (settings: CollectionSettings) => void,
@@ -63,4 +63,22 @@ export function queueCollectionSettingsSave(
   })
   persistence.saveChain.current = save.catch(() => {})
   return save
+}
+
+// Reload settings.yml inside the save queue so queued edits apply on top.
+export function queueCollectionSettingsReload(
+  persistence: CollectionSettingsPersistence,
+  collectionDir: string,
+  loadSettings: (dir: string) => Promise<CollectionSettings>,
+  setSettings: (settings: CollectionSettings) => void,
+  onError: () => void,
+): Promise<void> {
+  const reload = persistence.saveChain.current.then(async () => {
+    const settings = await loadSettings(collectionDir)
+    if (persistence.activeCollectionDir.current !== collectionDir) return
+    persistence.persistedSettings.current = settings
+    renderPendingSettings(persistence, collectionDir, setSettings)
+  })
+  persistence.saveChain.current = reload.catch(onError)
+  return persistence.saveChain.current
 }

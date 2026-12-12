@@ -37,6 +37,7 @@ import type {
 import type { SystemProxySettings } from "../proxy"
 import { resolveCollectionRegistration } from "./settings/collectionRegistry"
 import {
+  queueCollectionSettingsReload,
   queueCollectionSettingsSave,
   type CollectionSettingsUpdate,
 } from "./settings/settingsPersistence"
@@ -947,18 +948,29 @@ export function App({
     setReloadKey((k) => k + 1)
     if (mode !== "collection") return
     // Reload settings too, so requests never keep stale collection auth.
-    const dir = activeCollectionDir
-    void settingsSaveChainRef.current
-      .then(() => loadSettings(dir))
-      .then(
-        (next) => {
-          if (activeCollectionDirRef.current !== dir) return
-          settingsRef.current = next
-          persistedSettingsRef.current = next
-          setSettings(next)
-        },
-        () => showToast("Failed to reload collection settings", "error"),
-      )
+    // Load the secrets new proxy and TLS settings need, and apply them together.
+    let secrets: [ProxyCredentials, Record<string, string>] | undefined
+    void queueCollectionSettingsReload(
+      settingsPersistence,
+      activeCollectionDir,
+      async (dir) => {
+        const next = await loadSettings(dir)
+        secrets = await Promise.all([
+          loadCollectionProxyCredentials(dir, next.proxy),
+          loadTlsPassphrases(dir, next.tls),
+        ])
+        return next
+      },
+      (next) => {
+        if (secrets) {
+          setCollectionProxyCredentials(secrets[0])
+          setTlsPassphrases(secrets[1])
+          secrets = undefined
+        }
+        setSettings(next)
+      },
+      () => showToast("Failed to reload collection settings", "error"),
+    )
   }, [activeCollectionDir, mode, settingsPersistence])
 
   const handleCollectionBootstrapped = useCallback(
