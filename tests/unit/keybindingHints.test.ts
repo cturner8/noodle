@@ -106,6 +106,14 @@ describe("getKeybindingHints footer", () => {
       seg("alt+d", "copy info", "response.copy-metadata"),
       seg("f2", "expand", "request.expand-toggle"),
     ])
+    // A body that cannot be copied as base64 drops that hint.
+    if (context.sendState.status === "done")
+      context.sendState.response.bodyTruncated = true
+    expect(
+      getKeybindingHints(context).footer.map((hint) => hint.command),
+    ).not.toContain("response.copy-body")
+    if (context.sendState.status === "done")
+      context.sendState.response.bodyTruncated = undefined
     context.tab = "headers"
     expect(getKeybindingHints(context).footer).toEqual([
       seg("f2", "expand", "request.expand-toggle"),

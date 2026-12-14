@@ -90,6 +90,9 @@ import { ResponseFileContext } from "./responseFileContext"
 import { ActionButton } from "./ActionButton"
 import { bindingDefaults, displayKey, type Keybinds } from "./keybind"
 
+const NO_REVEALED_VALUES: ReadonlySet<number> = new Set()
+const sameScope = (a: readonly unknown[], b: readonly unknown[]) =>
+  a.length === b.length && a.every((value, index) => value === b[index])
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 const AUTO_RENDER_LIMIT = 5 * 1024 * 1024
 const RESULTS_SYMBOLS = { success: "✓", error: "✗", warning: "–" } as const
@@ -275,9 +278,12 @@ export function ResponsePane({
   const [showLargeBody, setShowLargeBody] = useState(false)
   // Positions (HiddenValue.key) of large values the reader expanded in place.
   const revealRestore = useRef<{ offset: number; scrollY: number } | null>(null)
-  const [revealedValues, setRevealedValues] = useState<ReadonlySet<number>>(
-    () => new Set(),
-  )
+  // The set applies only to the response view it was made in, so a new
+  // response or filter starts collapsed on its first render.
+  const [revealed, setRevealed] = useState<{
+    scope: readonly unknown[]
+    keys: ReadonlySet<number>
+  }>({ scope: [], keys: new Set() })
   const isDone = state.status === "done"
   const isBinary = isDone && state.response.bodyKind === "binary"
   const binaryIdentity = useRef({ response: null as Response | null, key: 0 })
@@ -488,10 +494,13 @@ export function ResponsePane({
             offset: target.start,
             scrollY: bodyEditorRef.current.scrollY,
           }
-          setRevealedValues((previous) => {
-            const next = new Set(previous)
+          setRevealed((previous) => {
+            const scope = revealScopeRef.current
+            const next = new Set(
+              sameScope(previous.scope, scope) ? previous.keys : [],
+            )
             if (!next.delete(target.key)) next.add(target.key)
-            return next
+            return { scope, keys: next }
           })
         }
         return
@@ -802,6 +811,12 @@ export function ResponsePane({
       (responseMime
         ? /[/+](?:x-)?(?:nd)?json$/.test(responseMime)
         : /^\s*[[{]/.test(displayedBody)))
+  const revealScope = [responseKey, state.status, bodyIdentity, settledQuery]
+  const revealScopeRef = useRef(revealScope)
+  revealScopeRef.current = revealScope
+  const revealedValues = sameScope(revealed.scope, revealScope)
+    ? revealed.keys
+    : NO_REVEALED_VALUES
   const shownBody = useMemo(
     () =>
       jsonText
@@ -809,9 +824,6 @@ export function ResponsePane({
         : { text: displayedBody, values: [] },
     [jsonText, displayedBody, revealedValues],
   )
-  useEffect(() => {
-    setRevealedValues(new Set())
-  }, [responseKey, state.status, bodyIdentity, settledQuery])
   // Expanding or hiding a value replaces the editor text, which resets its
   // cursor and scroll; put the reader back on the value's line.
   useLayoutEffect(() => {
