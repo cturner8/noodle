@@ -2,8 +2,11 @@ import { describe, expect, it } from "bun:test"
 import {
   createNdjsonParser,
   isNdjsonResponse,
+  mapNdjsonStrings,
+  ndjsonItemsFor,
   parseNdjsonBody,
 } from "../../src/ndjson"
+import { serializeCommandResult } from "../../src/app/commandResult"
 import { createNdjsonView, visualSummary } from "../../src/ui/responseVisual"
 
 describe("NDJSON parsing", () => {
@@ -103,5 +106,37 @@ describe("NDJSON Visual view identity", () => {
     expect(view.update('{"a":1}\n', false)).toBe(live)
     const settled = view.update('{"a":1}\n', true)
     expect(view.update('{"a":1}\n', true)).toBe(settled)
+  })
+})
+
+describe("NDJSON items in JSON output", () => {
+  it("maps decoded strings and keys and keeps number literals", () => {
+    const items = mapNdjsonStrings(
+      parseNdjsonBody(
+        '{"s\\u002dk":"a\\/s\\u002dk","__proto__":{"n":12345678901234567890}}\nbad s-k\n',
+      ),
+      (text) => text.replaceAll("s-k", "[REDACTED]"),
+    )
+    expect(JSON.stringify(items[0])).toBe(
+      '{"line":1,"value":{"[REDACTED]":"a/[REDACTED]","__proto__":{"n":12345678901234567890}}}',
+    )
+    expect(Object.getPrototypeOf((items[0] as { value: object }).value)).toBe(
+      Object.prototype,
+    )
+    // Invalid lines keep their text, which already came from the redacted body.
+    expect(items[1]).toMatchObject({ invalid: true, text: "bad s-k" })
+  })
+
+  it("adds items only when a registered result is serialized", () => {
+    const response = { status: 200, headers: {}, body: '{"a":1}\n' }
+    ndjsonItemsFor.set(response, () => parseNdjsonBody(response.body))
+    expect(Object.keys(response)).not.toContain("items")
+    expect({ ...response }).not.toHaveProperty("items")
+    const output = JSON.parse(
+      serializeCommandResult({ data: { result: { response } } }),
+    )
+    expect(output.data.result.response.items).toEqual([
+      { line: 1, value: { a: 1 } },
+    ])
   })
 })

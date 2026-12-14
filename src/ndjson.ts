@@ -1,4 +1,4 @@
-import { parseJsonPreservingNumbers } from "./lang/formatJson"
+import { isRawJsonNumber, parseJsonPreservingNumbers } from "./lang/formatJson"
 import { parsedResponseContentType } from "./responseBody"
 
 // line is the 1-based physical line in the body, so it matches Source line numbers.
@@ -65,4 +65,44 @@ export function createNdjsonParser(): NdjsonParser {
 export function parseNdjsonBody(text: string): NdjsonItem[] {
   const parser = createNdjsonParser()
   return [...parser.push(text), ...parser.end()]
+}
+
+// Result objects whose NDJSON items are built only when they are serialized as
+// JSON, so human output, downloads, and retained Runner results never hold them.
+export const ndjsonItemsFor = new WeakMap<object, () => NdjsonItem[]>()
+
+// Redacts decoded strings and keys: a body can hold a secret behind an escape
+// (such as "\/") that text redaction does not match.
+export function mapNdjsonStrings(
+  items: NdjsonItem[],
+  map: (text: string) => string,
+): NdjsonItem[] {
+  const pending: unknown[] = []
+  const copy = (value: unknown): unknown => {
+    if (typeof value === "string") return map(value)
+    if (value === null || typeof value !== "object" || isRawJsonNumber(value))
+      return value
+    const target: unknown[] | Record<string, unknown> = Array.isArray(value)
+      ? []
+      : {}
+    pending.push([value, target])
+    return target
+  }
+  const result = items.map((item) =>
+    "invalid" in item ? item : { line: item.line, value: copy(item.value) },
+  )
+  while (pending.length) {
+    const [source, target] = pending.pop() as [
+      Record<string, unknown>,
+      Record<string, unknown>,
+    ]
+    for (const [key, value] of Object.entries(source))
+      Object.defineProperty(target, Array.isArray(source) ? key : map(key), {
+        value: copy(value),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
+  }
+  return result
 }

@@ -11,7 +11,7 @@ const encoder = new TextEncoder()
 const sseBody =
   ": hello\nid: 1\ndata: one known-stream-secret\n\nevent: tick\ndata: two\ndata: lines\n\n"
 const ndjsonBody =
-  '{"id":1,"token":"known-stream-secret"}\nnot json\n{"id":9007199254740993123}'
+  '{"id":1,"token":"known-stream-secret"}\nnot json\n{"id":9007199254740993123}\n{"echo":"known\\u002dstream-secret"}'
 let dir: string
 let server: ReturnType<typeof Bun.serve>
 let hits: number
@@ -140,10 +140,23 @@ describe("request run --stream", () => {
         text: "not json",
       },
       { line: 3, value: { id: expect.any(Number) } },
+      // An escaped secret is redacted after decoding, too.
+      { line: 4, value: { echo: "[REDACTED]" } },
     ])
     // Large integers keep their exact digits.
     expect(result.stdout).toContain('"value":{"id":9007199254740993123}')
     expect(result.stdout).not.toContain("known-stream-secret")
+    const collection = await cli(
+      "collection",
+      "run",
+      dir,
+      "--json",
+      "--noproxy",
+    )
+    const [execution] = JSON.parse(collection.stdout).data.results
+    expect(execution.response.items).toHaveLength(4)
+    const human = await run()
+    expect(human.stdout).not.toContain("items")
   })
 
   it("writes one redacted NDJSON object per SSE event", async () => {
@@ -160,6 +173,17 @@ describe("request run --stream", () => {
     ])
     expect(events.every((event) => typeof event.timeMs === "number")).toBe(true)
     expect(result.stdout).not.toContain("known-stream-secret")
+    const collection = await cli(
+      "collection",
+      "run",
+      dir,
+      "--json",
+      "--noproxy",
+    )
+    const [execution] = JSON.parse(collection.stdout).data.results
+    expect(execution.response.items).toHaveLength(4)
+    const human = await run()
+    expect(human.stdout).not.toContain("items")
   })
 
   it.skipIf(!existsSync("/dev/full"))(

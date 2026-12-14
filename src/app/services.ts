@@ -50,7 +50,12 @@ import type {
   TimelineEntry,
 } from "../schema"
 import type { TransportExecutionOptions } from "../requests/send"
-import { isNdjsonResponse, parseNdjsonBody, type NdjsonItem } from "../ndjson"
+import {
+  isNdjsonResponse,
+  mapNdjsonStrings,
+  ndjsonItemsFor,
+  parseNdjsonBody,
+} from "../ndjson"
 import {
   deleteStoredSecret,
   ensureCollectionId,
@@ -731,8 +736,6 @@ export interface RequestRunResult {
     filename?: string
     outputFile?: string
     events?: SseEvent[]
-    // Parsed NDJSON lines (application/x-ndjson, application/ndjson).
-    items?: NdjsonItem[]
     bodyTruncated?: boolean
     receivedBytes?: number
     timeMs: number
@@ -1007,13 +1010,7 @@ async function runRequest(
                 }
               : {}),
           }
-        : (() => {
-            const body = redactKnownSecrets(response.body, responseSecretValues)
-            // Items parse the redacted body, so they never hold a known secret.
-            return isNdjsonResponse(response.headers)
-              ? { body, items: parseNdjsonBody(body) }
-              : { body }
-          })()),
+        : { body: redactKnownSecrets(response.body, responseSecretValues) }),
       ...(response.events
         ? {
             events: response.events.map((event) => ({
@@ -1037,6 +1034,19 @@ async function runRequest(
     ...(authWarnings.length > 0
       ? { warnings: [...new Set(authWarnings)] }
       : {}),
+  }
+  const resultResponse = result.response
+  if (
+    resultResponse?.body !== undefined &&
+    isNdjsonResponse(response.headers)
+  ) {
+    const body = resultResponse.body
+    // JSON output adds items; parsing waits until then (see ndjsonItemsFor).
+    ndjsonItemsFor.set(resultResponse, () =>
+      mapNdjsonStrings(parseNdjsonBody(body), (text) =>
+        redactKnownSecrets(text, responseSecretValues),
+      ),
+    )
   }
   // A cancelled body is partial; saving it would look like a complete download.
   if (output && lifecycle.status !== "cancelled") {
