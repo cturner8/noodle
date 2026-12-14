@@ -286,8 +286,10 @@ export function createNdjsonView() {
   }
   return {
     update(body: string, final: boolean): NdjsonView {
-      if (result && body === text && (ended || !final)) return result
-      if (!body.startsWith(text) || (ended && body !== text)) {
+      if (result && body === text && ended === final) return result
+      // A finished view starts over for any change, including a resend that
+      // is cut off with the same text.
+      if (!body.startsWith(text) || ended) {
         text = ""
         ended = false
         nextId = 0

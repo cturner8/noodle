@@ -106,6 +106,13 @@ describe("NDJSON Visual view", () => {
     expect(result.items).toEqual([{ line: 1, value: { secret: "[REDACTED]" } }])
   })
 
+  it("drops a finished last line when the same text arrives cut off", () => {
+    const view = createNdjsonView()
+    expect(view.update('{"id":1}\n12', true).items).toHaveLength(2)
+    const cut = view.update('{"id":1}\n12', false).items
+    expect(cut.map((item) => item.line)).toEqual([1])
+  })
+
   it("reports an empty body", () => {
     expect(createNdjsonView().update("\n\n", true).visual).toEqual({
       kind: "empty",

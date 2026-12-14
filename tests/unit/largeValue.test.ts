@@ -74,6 +74,8 @@ describe("large value detection", () => {
   it("accepts unpadded base64url and saves other strings as UTF-8", () => {
     const url = describeLargeValue(`${"-_".repeat(LARGE_VALUE_LIMIT)}AB`)!
     expect(url.placeholder.startsWith("<base64 · ")).toBe(true)
+    const padded = describeLargeValue(`${"-_".repeat(LARGE_VALUE_LIMIT)}A=`)!
+    expect(padded.base64).toBeDefined()
     const text = describeLargeValue(`é${"x".repeat(LARGE_VALUE_LIMIT)}`)!
     expect(text.base64).toBeUndefined()
     expect(new TextDecoder().decode(largeValueBytes(text))).toBe(text.value)

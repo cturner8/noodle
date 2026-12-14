@@ -20,7 +20,7 @@ export interface LargeValue {
 }
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
-const BASE64URL = /^[A-Za-z0-9_-]+$/
+const BASE64URL = /^[A-Za-z0-9_-]+={0,2}$/
 const DATA_URI = /^data:([^;,]*)(?:;[^;,]*)*?;base64,/i
 
 function sniffMime(payload: string): string | undefined {

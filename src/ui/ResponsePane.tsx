@@ -850,7 +850,7 @@ export function ResponsePane({
     revealRestore.current = null
     const value = restore && shownBody.values[restore.index]
     if (!restore || !editor || !value) return
-    editor.cursorOffset = value.start
+    editor.cursorOffset = editor.editBuffer.stringIndexToCellOffset(value.start)
     editor.scrollTo(restore.scrollY)
   }, [shownBody])
   // Visual parses any JSON body, so its placeholders are counted from its rows.
@@ -875,7 +875,7 @@ export function ResponsePane({
       ? hiddenValueAt(
           shownBody.text,
           shownBody.values,
-          editor.sourceCursorOffset,
+          editor.sourceCursorIndex,
         )
       : undefined
   }

@@ -392,6 +392,40 @@ body_type: json`
     expect(sourceStart).toBe(0)
   })
 
+  it("maps display-cell offsets past wide characters to string indices", async () => {
+    let editor: CodeEditorRenderable | null = null
+    const content = '{"a":"中中","b":"xyz"}'
+    const { renderOnce } = await testRender(
+      <box width={40} height={4}>
+        <code-editor
+          ref={(r) => {
+            editor = r
+          }}
+          filetype="json"
+          theme={opencodeTheme}
+          value={content}
+          readOnly
+        />
+      </box>,
+      { width: 40, height: 4 },
+    )
+    await renderOnce()
+    const index = content.indexOf('"b"')
+    const cell = editor!.editBuffer.stringIndexToCellOffset(index)
+    // Each wide character takes two cells.
+    expect(cell).toBe(index + 2)
+    editor!.setSelection(cell, cell + 3)
+    let sourceStart = -1
+    editor!.selectedTextTransform = (text, start) => {
+      sourceStart = start
+      return text
+    }
+    expect(editor!.getSelectedText()).toBe('"b"')
+    expect(sourceStart).toBe(index)
+    editor!.cursorOffset = cell
+    expect(editor!.sourceCursorIndex).toBe(index)
+  })
+
   it("folds and unfolds all regions", async () => {
     let editor: CodeEditorRenderable | null = null
     const content = `{
