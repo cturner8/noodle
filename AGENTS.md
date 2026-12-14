@@ -508,6 +508,8 @@ In the cookie jar, only these cookie jar targets are available:
 | `Ctrl+Alt+F` | Format inline JavaScript or JSON request body |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo editor changes |
 | `Shift+Return` | Insert newline |
+| `Home` / `End` | Start / end of the current line (`Shift` selects) |
+| `Ctrl+Home` / `Ctrl+End` | Start / end of the buffer (`Shift` selects) |
 
 Use `Ctrl+Alt+X` on an external script to open its validated file in the configured editor. On a request script tab, `Ctrl+Alt+R` shows the active phase's inherited execution order.
 
