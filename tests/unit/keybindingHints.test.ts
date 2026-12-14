@@ -101,9 +101,9 @@ describe("getKeybindingHints footer", () => {
     context.responseFileSaved = true
     expect(getKeybindingHints(context).footer).toEqual([
       seg("alt+s", "save file", "response.save-file"),
+      seg("alt+o", "open file", "response.open-file"),
       seg("alt+b", "copy base64", "response.copy-body"),
       seg("alt+d", "copy info", "response.copy-metadata"),
-      seg("alt+o", "open file", "response.open-file"),
       seg("f2", "expand", "request.expand-toggle"),
     ])
     context.tab = "headers"

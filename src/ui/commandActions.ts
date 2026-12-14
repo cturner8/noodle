@@ -214,21 +214,28 @@ export function copyResponseMetadata(c: ResponseCopyConfig): boolean {
   )
 }
 
+// Why a binary body cannot be copied as base64, without encoding it.
+export function base64CopyError(
+  state: SendState | undefined,
+): string | undefined {
+  const response = binaryResponse(state)
+  if (!response) return "This response has no binary body"
+  if ((state?.status === "done" && state.cancelled) || response.bodyTruncated)
+    return "Only part of this body was received; copy its metadata instead"
+  const size = responseByteSize(response)
+  if (size > BINARY_COPY_LIMIT)
+    return `Body is ${formatSize(size)}; base64 copy is limited to ${formatSize(BINARY_COPY_LIMIT)}. Save it as a file instead.`
+  return undefined
+}
+
 // The base64 text to copy, or why this body cannot be copied that way.
 export function responseBase64(
   state: SendState | undefined,
 ): { text: string } | { error: string } | undefined {
   const response = binaryResponse(state)
   if (!response) return undefined
-  if ((state?.status === "done" && state.cancelled) || response.bodyTruncated)
-    return {
-      error: "Only part of this body was received; copy its metadata instead",
-    }
-  const size = responseByteSize(response)
-  if (size > BINARY_COPY_LIMIT)
-    return {
-      error: `Body is ${formatSize(size)}; base64 copy is limited to ${formatSize(BINARY_COPY_LIMIT)}. Save it as a file instead.`,
-    }
+  const error = base64CopyError(state)
+  if (error) return { error }
   return { text: Buffer.from(response.bodyBytes!).toString("base64") }
 }
 

@@ -1236,7 +1236,7 @@ describe("ResponsePane scrollbox", () => {
     expect(bodyEditor).toBeInstanceOf(CodeEditorRenderable)
     // The rendered body keeps its one large value as a placeholder.
     expect((bodyEditor as CodeEditorRenderable).plainText).toBe(
-      '{"payload":"<base64 · 5.0MB>"}',
+      '{"payload":"<string · 5.0MB>"}',
     )
     expect(bodyEditorAvailable).toBe(true)
   })

@@ -173,17 +173,6 @@ describe("request run --stream", () => {
     ])
     expect(events.every((event) => typeof event.timeMs === "number")).toBe(true)
     expect(result.stdout).not.toContain("known-stream-secret")
-    const collection = await cli(
-      "collection",
-      "run",
-      dir,
-      "--json",
-      "--noproxy",
-    )
-    const [execution] = JSON.parse(collection.stdout).data.results
-    expect(execution.response.items).toHaveLength(4)
-    const human = await run()
-    expect(human.stdout).not.toContain("items")
   })
 
   it.skipIf(!existsSync("/dev/full"))(

@@ -78,7 +78,7 @@ async function frame(
   return { render, text: render.captureCharFrame(), cleanup }
 }
 
-const big = "A".repeat(LARGE_VALUE_LIMIT + 4)
+const big = "AB+/".repeat(LARGE_VALUE_LIMIT / 4 + 1)
 const json = { "content-type": "application/json" }
 
 describe("ResponsePane large values", () => {
@@ -90,7 +90,7 @@ describe("ResponsePane large values", () => {
     expect(text).toContain('"file": "<base64 · 64.0KB>"')
     expect(text).toContain('"name": "kept"')
     expect(text).toContain("1 large value (64.0KB) shown as placeholder")
-    expect(text).not.toContain("AAAAAAAAAA")
+    expect(text).not.toContain("AB+/AB+/AB+/")
     expect(copyRef.current).toBe(body)
   })
 
@@ -110,7 +110,7 @@ describe("ResponsePane large values", () => {
       await render.renderOnce()
     })
     await render.renderOnce()
-    expect(render.captureCharFrame()).toContain("AAAAAAAAAA")
+    expect(render.captureCharFrame()).toContain("AB+/AB+/AB+/")
     await act(async () => {
       render.mockInput.pressEnter()
       await render.renderOnce()
@@ -120,14 +120,73 @@ describe("ResponsePane large values", () => {
     cleanup()
   })
 
+  it("keeps the cursor on a multi-line body's value line after Enter", async () => {
+    const fields = Object.fromEntries(
+      Array.from({ length: 30 }, (_, index) => [`k${index}`, index]),
+    )
+    const body = JSON.stringify({ ...fields, file: big }, null, 2)
+    const { render, cleanup } = await frame(done(body, json), {
+      focused: true,
+    })
+    const editor = render.renderer.root.findDescendantById(
+      "response-body-editor",
+    ) as CodeEditorRenderable
+    for (let line = 0; line < 31; line++)
+      await act(async () => {
+        render.mockInput.pressArrow("down")
+        await render.renderOnce()
+      })
+    expect(editor.logicalCursor.row).toBe(31)
+    const scrollY = editor.scrollY
+    await act(async () => {
+      render.mockInput.pressEnter()
+      await render.renderOnce()
+    })
+    await render.renderOnce()
+    expect(editor.plainText).toContain(big)
+    expect(editor.logicalCursor.row).toBe(31)
+    expect(editor.scrollY).toBe(scrollY)
+    // Enter on the same line hides the value again.
+    await act(async () => {
+      render.mockInput.pressEnter()
+      await render.renderOnce()
+    })
+    expect(editor.plainText).not.toContain(big)
+    cleanup()
+  })
+
+  it("does not render a body over the guard on Ctrl+Alt+V", async () => {
+    const body = "x".repeat(5 * 1024 * 1024 + 1)
+    const { render, cleanup } = await frame(
+      done(body, { "content-type": "text/plain" }),
+      { focused: true, width: 200 },
+    )
+    await act(async () => {
+      render.mockInput.pressKey("v", { ctrl: true, meta: true })
+      await render.renderOnce()
+    })
+    expect(render.captureCharFrame()).toContain("over the 5.0MB render limit")
+    cleanup()
+  })
+
   it("leaves non-JSON text unchanged", async () => {
     const body = `"${big}"`
     const { text, cleanup } = await frame(
       done(body, { "content-type": "text/plain" }),
     )
     cleanup()
-    expect(text).toContain("AAAAAAAAAA")
+    expect(text).toContain("AB+/AB+/AB+/")
     expect(text).not.toContain("large value")
+  })
+
+  it("explains Visual placeholders for JSON sent as plain text", async () => {
+    const { text, cleanup } = await frame(
+      done(JSON.stringify({ file: big }), { "content-type": "text/plain" }),
+      { bodyView: "visual" },
+    )
+    cleanup()
+    expect(text).toContain("<base64 · 64.0KB>")
+    expect(text).toContain("1 large value (64.0KB) shown as placeholder")
   })
 
   it("shows placeholders in Visual rows", async () => {
@@ -154,6 +213,19 @@ describe("ResponsePane NDJSON", () => {
     expect(text).toContain("INVALID")
     expect(text).toContain("line 3")
     expect(text).toContain("1 invalid NDJSON line (first: line 2)")
+  })
+
+  it("does not call the partial last line of a cut-off body invalid", async () => {
+    const state = done('{"id":1}\n{"id":2', ndjson)
+    if (state.status === "done") {
+      state.response.bodyTruncated = true
+      state.response.receivedBytes = 1024
+    }
+    const { text, cleanup } = await frame(state, { bodyView: "visual" })
+    cleanup()
+    expect(text).toContain("line 1")
+    expect(text).not.toContain("INVALID")
+    expect(text).not.toContain("invalid NDJSON")
   })
 
   it("keeps one value per line in Source and filters valid lines", async () => {

@@ -34,20 +34,24 @@ function sniffMime(payload: string): string | undefined {
   return undefined
 }
 
-// Cheap checks only: one regex pass and a decode of the first 24 bytes.
+// Cheap checks only: one regex pass and a decode of the first 24 bytes. A
+// string counts as base64 when it has a data URI prefix, uses a base64-only
+// character (+ / = - _), or decodes to a known file signature, so long hex or
+// alphanumeric ids stay plain strings and are saved as text.
 export function describeLargeValue(value: string): LargeValue | undefined {
   if (value.length <= LARGE_VALUE_LIMIT) return undefined
   const size = Buffer.byteLength(value, "utf8")
   const dataUri = DATA_URI.exec(value.slice(0, 256))
   const payloadStart = dataUri?.[0].length ?? 0
   const payload = value.slice(payloadStart)
-  const base64 =
+  const alphabet =
     (payload.length % 4 === 0 && BASE64.test(payload)) ||
     (payload.length % 4 !== 1 && BASE64URL.test(payload))
-  if (!base64)
+  const sniffed = alphabet && !dataUri ? sniffMime(payload) : undefined
+  if (!alphabet || (!dataUri && !sniffed && !/[+/=_-]/.test(payload)))
     return { value, size, placeholder: `<string · ${formatSize(size)}>` }
   const declared = dataUri?.[1]?.trim().toLowerCase() || undefined
-  const mime = declared ?? sniffMime(payload)
+  const mime = declared ?? sniffed
   const guessed = !declared && mime !== undefined
   return {
     value,
@@ -67,7 +71,8 @@ export function largeValueBytes(large: LargeValue): Uint8Array {
 }
 
 export interface HiddenValue {
-  // Offset of the string token in the source text; stable for one text.
+  // Position among the large values in the text. It stays the same when live
+  // text grows or is formatted once the stream settles.
   key: number
   // Range of the shown token in the returned text.
   start: number
@@ -109,17 +114,18 @@ export function hideLargeJsonStrings(
       const large =
         typeof value === "string" ? describeLargeValue(value) : undefined
       if (large) {
-        const show = revealed.has(open)
+        const key = values.length
+        const show = revealed.has(key)
           ? token
           : JSON.stringify(large.placeholder)
         parts.push(text.slice(copied, open), show)
         copied = close + 1
         values.push({
-          key: open,
+          key,
           start: open + shift,
           end: open + shift + show.length,
           large,
-          revealed: revealed.has(open),
+          revealed: revealed.has(key),
         })
         shift += show.length - token.length
       }

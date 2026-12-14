@@ -53,6 +53,17 @@ describe("large value detection", () => {
     )
   })
 
+  it("keeps long hex and plain alphanumeric ids as strings", () => {
+    for (const value of [
+      "0123456789abcdef".repeat(LARGE_VALUE_LIMIT / 16 + 1),
+      "abcd".repeat(LARGE_VALUE_LIMIT / 4 + 1),
+    ]) {
+      const large = describeLargeValue(value)!
+      expect(large.base64).toBeUndefined()
+      expect(new TextDecoder().decode(largeValueBytes(large))).toBe(value)
+    }
+  })
+
   it("accepts unpadded base64url and saves other strings as UTF-8", () => {
     const url = describeLargeValue(`${"-_".repeat(LARGE_VALUE_LIMIT)}AB`)!
     expect(url.placeholder.startsWith("<base64 · ")).toBe(true)

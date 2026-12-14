@@ -5,6 +5,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useLayoutEffect,
   useState,
 } from "react"
 import { useKeyboard } from "@opentui/react"
@@ -71,7 +72,12 @@ import {
 } from "./responseVisual"
 import { parseSseBody } from "../sse"
 import { isNdjsonResponse } from "../ndjson"
-import { hiddenValueAt, hideLargeJsonStrings } from "./largeValue"
+import {
+  hiddenValueAt,
+  hideLargeJsonStrings,
+  type LargeValue,
+} from "./largeValue"
+import { base64CopyError } from "./commandActions"
 import { STREAM_EVENT_LIMIT, STREAM_RETAIN_LIMIT } from "../executionBounds"
 import { scriptExecutionSucceeded } from "../preRequestScript"
 import {
@@ -267,7 +273,8 @@ export function ResponsePane({
   const [hoveringRawBody, setHoveringRawBody] = useState(false)
   const [settledQuery, setSettledQuery] = useState("")
   const [showLargeBody, setShowLargeBody] = useState(false)
-  // Source offsets of large values the reader expanded in place.
+  // Positions (HiddenValue.key) of large values the reader expanded in place.
+  const revealRestore = useRef<{ offset: number; scrollY: number } | null>(null)
   const [revealedValues, setRevealedValues] = useState<ReadonlySet<number>>(
     () => new Set(),
   )
@@ -412,7 +419,12 @@ export function ResponsePane({
         const idx = ids.indexOf(prev)
         return ids[(Math.max(0, idx) + 1) % ids.length]!
       })
-    } else if (key.name === "v" && activeTab === "body") {
+    } else if (
+      key.name === "v" &&
+      !key.ctrl &&
+      !key.meta &&
+      activeTab === "body"
+    ) {
       setShowLargeBody(true)
     } else if (
       activeTab === "timeline" ||
@@ -471,6 +483,11 @@ export function ResponsePane({
         const target = largeValueRef.current()
         if (target && "key" in target) {
           key.preventDefault()
+          // The text before the value is unchanged, so its start keeps the cursor line.
+          revealRestore.current = {
+            offset: target.start,
+            scrollY: bodyEditorRef.current.scrollY,
+          }
           setRevealedValues((previous) => {
             const next = new Set(previous)
             if (!next.delete(target.key)) next.add(target.key)
@@ -657,7 +674,13 @@ export function ResponsePane({
     if (!ndjson || !bodyRendered || activeTab !== "body" || !visible)
       return null
     ndjsonViewRef.current ??= createNdjsonView()
-    return ndjsonViewRef.current.update(state.response.body, !liveResponse)
+    // A cut-off body's last line is partial, not invalid.
+    return ndjsonViewRef.current.update(
+      state.response.body,
+      !liveResponse &&
+        !state.response.bodyTruncated &&
+        !(state.status === "done" && state.cancelled),
+    )
   }, [
     ndjson,
     bodyRendered,
@@ -789,6 +812,28 @@ export function ResponsePane({
   useEffect(() => {
     setRevealedValues(new Set())
   }, [responseKey, state.status, bodyIdentity, settledQuery])
+  // Expanding or hiding a value replaces the editor text, which resets its
+  // cursor and scroll; put the reader back on the value's line.
+  useLayoutEffect(() => {
+    const restore = revealRestore.current
+    const editor = bodyEditorRef.current
+    revealRestore.current = null
+    if (!restore || !editor) return
+    editor.cursorOffset = restore.offset
+    editor.scrollTo(restore.scrollY)
+  }, [shownBody.text])
+  // Visual parses any JSON body, so its placeholders are counted from its rows.
+  const visualLargeValues = useMemo(() => {
+    if (visualBody?.kind !== "success") return []
+    const found: { large: LargeValue }[] = []
+    const pending = [visualBody.root]
+    while (pending.length) {
+      const node = pending.pop()!
+      if (node.large) found.push({ large: node.large })
+      for (const child of node.children) pending.push(child)
+    }
+    return found
+  }, [visualBody])
   // The large value under the Source cursor or on the selected Visual row.
   const largeValueAtCursor = () => {
     if (activeTab !== "body") return undefined
@@ -915,7 +960,7 @@ export function ResponsePane({
     ) : null
   const hiddenValues =
     bodyView === "visual"
-      ? shownBody.values
+      ? visualLargeValues
       : shownBody.values.filter((value) => !value.revealed)
   const largeValueNotice =
     bodyRendered && hiddenValues.length ? (
@@ -1451,6 +1496,7 @@ export function ResponsePane({
                   label="Copy base64"
                   shortcut={displayKey(keybinds.response_copy_body)}
                   mutedLabel
+                  disabled={base64CopyError(sendState) !== undefined}
                   onAction={() => fileActions.copyBase64?.()}
                 />
               ) : null}
