@@ -71,10 +71,11 @@ import {
   sseVisualBody,
 } from "./responseVisual"
 import { parseSseBody } from "../sse"
-import { isNdjsonResponse } from "../ndjson"
+import { isNdjsonResponse, parseNdjsonBody } from "../ndjson"
 import {
   hiddenValueAt,
   hideLargeJsonStrings,
+  restoreHiddenValues,
   type LargeValue,
 } from "./largeValue"
 import { base64CopyError } from "./commandActions"
@@ -90,7 +91,7 @@ import { ResponseFileContext } from "./responseFileContext"
 import { ActionButton } from "./ActionButton"
 import { bindingDefaults, displayKey, type Keybinds } from "./keybind"
 
-const NO_REVEALED_VALUES: ReadonlySet<number> = new Set()
+const NO_REVEALED_VALUES: ReadonlySet<string> = new Set()
 const sameScope = (a: readonly unknown[], b: readonly unknown[]) =>
   a.length === b.length && a.every((value, index) => value === b[index])
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
@@ -282,7 +283,7 @@ export function ResponsePane({
   // response or filter starts collapsed on its first render.
   const [revealed, setRevealed] = useState<{
     scope: readonly unknown[]
-    keys: ReadonlySet<number>
+    keys: ReadonlySet<string>
   }>({ scope: [], keys: new Set() })
   const isDone = state.status === "done"
   const isBinary = isDone && state.response.bodyKind === "binary"
@@ -725,14 +726,15 @@ export function ResponsePane({
   const parsedResponseBody = useMemo(() => {
     if (!isDone || !queryVisible || bodyView !== "source") return null
     // JSONPath sees NDJSON as an array of its valid values, with plain
-    // numbers like any other parsed body.
-    if (ndjsonView)
+    // numbers like any other parsed body. A body over the render guard is
+    // parsed here, so filtering does not require rendering it.
+    if (ndjson)
       return {
         kind: "success" as const,
         value: JSON.parse(
           JSON.stringify(
-            ndjsonView.items.flatMap((item) =>
-              "invalid" in item ? [] : [item.value],
+            (ndjsonView?.items ?? parseNdjsonBody(state.response.body)).flatMap(
+              (item) => ("invalid" in item ? [] : [item.value]),
             ),
           ),
         ) as unknown,
@@ -742,6 +744,7 @@ export function ResponsePane({
     isDone,
     queryVisible,
     bodyView,
+    ndjson,
     ndjsonView,
     isDone ? state.response.body : null,
   ])
@@ -814,9 +817,11 @@ export function ResponsePane({
   const revealScope = [responseKey, state.status, bodyIdentity, settledQuery]
   const revealScopeRef = useRef(revealScope)
   revealScopeRef.current = revealScope
-  const revealedValues = sameScope(revealed.scope, revealScope)
-    ? revealed.keys
-    : NO_REVEALED_VALUES
+  const inRevealScope = sameScope(revealed.scope, revealScope)
+  // Leaving the scope forgets it, so a later response never reopens values.
+  if (!inRevealScope && revealed.keys.size)
+    setRevealed({ scope: revealScope, keys: NO_REVEALED_VALUES })
+  const revealedValues = inRevealScope ? revealed.keys : NO_REVEALED_VALUES
   const shownBody = useMemo(
     () =>
       jsonText
@@ -824,6 +829,14 @@ export function ResponsePane({
         : { text: displayedBody, values: [] },
     [jsonText, displayedBody, revealedValues],
   )
+  // Copied selections hold the original values, not their placeholders.
+  useEffect(() => {
+    if (!bodyEditor) return
+    const values = shownBody.values
+    bodyEditor.selectedTextTransform = values.length
+      ? (text, start) => restoreHiddenValues(values, text, start)
+      : undefined
+  }, [bodyEditor, shownBody])
   // Expanding or hiding a value replaces the editor text, which resets its
   // cursor and scroll; put the reader back on the value's line.
   useLayoutEffect(() => {

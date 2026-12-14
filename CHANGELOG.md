@@ -28,6 +28,7 @@ All notable changes to Noodle are documented in this file.
 
 - Update the `noodle-use` skill with collection-level auth, inheritance order, import behavior, and the one-time upgrade.
 - Document NDJSON `--stream` output and `--json` `items` in the `noodle-use` automation contract.
+- Update the `noodle-dev` skill with binary copy actions, large value placeholders, and incremental NDJSON parsing.
 
 ## [1.1.0] - 2026-12-08
 

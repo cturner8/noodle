@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test"
 import { extend } from "@opentui/react"
 import { KeymapProvider } from "@opentui/keymap/react"
 import { createTestKeymap } from "@opentui/keymap/testing"
-import { act, createRef } from "react"
+import { act, createRef, useState } from "react"
 import { createTestRender, waitForHookState } from "../testRender"
 import { bindingDefaults, displayKey } from "../../src/ui/keybind"
 import { ThemeProvider } from "../../src/ui/theme"
@@ -155,6 +155,80 @@ describe("ResponsePane large values", () => {
     cleanup()
   })
 
+  it("copies selected text with the original values", async () => {
+    const body = JSON.stringify({ file: big, name: "kept" }, null, 2)
+    const { render, cleanup } = await frame(done(body, json), {
+      focused: true,
+    })
+    const editor = render.renderer.root.findDescendantById(
+      "response-body-editor",
+    ) as CodeEditorRenderable
+    await act(async () => {
+      editor.selectAll()
+      await render.renderOnce()
+    })
+    expect(editor.getSelectedText()).toBe(body)
+    cleanup()
+  })
+
+  it("collapses expanded values when the same request is sent again", async () => {
+    const body = JSON.stringify(big)
+    const keymap = createTestKeymap()
+    keymap.keymap.setData("app.overlay", "none")
+    let setState: (state: SendState) => void = () => {}
+    function Harness() {
+      const [state, update] = useState<SendState>(done(body, json))
+      setState = update
+      return <ResponsePane state={state} focused responseKey="r" />
+    }
+    const render = await testRender(
+      <KeymapProvider
+        keymap={
+          keymap.keymap as unknown as Parameters<
+            typeof KeymapProvider
+          >[0]["keymap"]
+        }
+      >
+        <ThemeProvider activeIndex={0} previewIndex={null}>
+          <Harness />
+        </ThemeProvider>
+      </KeymapProvider>,
+      { width: 140, height: 16 },
+    )
+    await render.renderOnce()
+    await render.renderOnce()
+    await render.renderOnce()
+    await act(async () => {
+      render.mockInput.pressEnter()
+      await render.renderOnce()
+    })
+    await render.renderOnce()
+    expect(render.captureCharFrame()).toContain("AB+/AB+/AB+/")
+    await act(async () => {
+      setState({
+        status: "sending",
+        request: {
+          id: "r",
+          name: "R",
+          method: "GET",
+          url: "http://x",
+          headers: {},
+          params: [],
+          timeout: 0,
+        },
+        network: [],
+      })
+      await render.renderOnce()
+    })
+    await act(async () => {
+      setState(done(body, json))
+      await render.renderOnce()
+    })
+    await render.renderOnce()
+    expect(render.captureCharFrame()).toContain('"<base64 · 64.0KB>"')
+    keymap.cleanup()
+  })
+
   it("does not render a body over the guard on Ctrl+Alt+V", async () => {
     const body = "x".repeat(5 * 1024 * 1024 + 1)
     const { render, cleanup } = await frame(
@@ -226,6 +300,29 @@ describe("ResponsePane NDJSON", () => {
     expect(text).toContain("line 1")
     expect(text).not.toContain("INVALID")
     expect(text).not.toContain("invalid NDJSON")
+  })
+
+  it("filters NDJSON over the render guard without rendering it", async () => {
+    const line = `{"id":1,"pad":"${"p".repeat(1000)}"}\n`
+    const large = line.repeat(Math.ceil((5 * 1024 * 1024) / line.length) + 1)
+    const queryRef = { current: null as ResponseQueryController | null }
+    const { render, cleanup } = await frame(done(large, ndjson), {
+      focused: true,
+      queryRef,
+      width: 200,
+    })
+    await act(async () => {
+      queryRef.current?.open()
+      await render.renderOnce()
+    })
+    await act(async () => {
+      await render.mockInput.typeText("$[0].id")
+      await render.renderOnce()
+    })
+    await waitForHookState(render, () =>
+      render.captureCharFrame().includes("1 match"),
+    )
+    cleanup()
   })
 
   it("keeps one value per line in Source and filters valid lines", async () => {

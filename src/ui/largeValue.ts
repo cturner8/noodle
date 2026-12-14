@@ -47,10 +47,11 @@ export function describeLargeValue(value: string): LargeValue | undefined {
   const alphabet =
     (payload.length % 4 === 0 && BASE64.test(payload)) ||
     (payload.length % 4 !== 1 && BASE64URL.test(payload))
-  const sniffed = alphabet && !dataUri ? sniffMime(payload) : undefined
+  const declared = dataUri?.[1]?.trim().toLowerCase() || undefined
+  // A declared data URI type wins; otherwise the decoded bytes name it.
+  const sniffed = alphabet && !declared ? sniffMime(payload) : undefined
   if (!alphabet || (!dataUri && !sniffed && !/[+/=_-]/.test(payload)))
     return { value, size, placeholder: `<string · ${formatSize(size)}>` }
-  const declared = dataUri?.[1]?.trim().toLowerCase() || undefined
   const mime = declared ?? sniffed
   const guessed = !declared && mime !== undefined
   return {
@@ -71,9 +72,11 @@ export function largeValueBytes(large: LargeValue): Uint8Array {
 }
 
 export interface HiddenValue {
-  // Position among the large values in the text. It stays the same when live
-  // text grows or is formatted once the stream settles.
-  key: number
+  // The value itself identifies it, so it stays the same when live text grows
+  // or is formatted (and possibly reordered) once the stream settles.
+  key: string
+  // The original token as it appears in the source text.
+  token: string
   // Range of the shown token in the returned text.
   start: number
   end: number
@@ -85,7 +88,7 @@ export interface HiddenValue {
 // valid JSON for highlighting and folding. The source text is never changed.
 export function hideLargeJsonStrings(
   text: string,
-  revealed: ReadonlySet<number> = new Set(),
+  revealed: ReadonlySet<string> = new Set(),
 ): { text: string; values: HiddenValue[] } {
   const parts: string[] = []
   const values: HiddenValue[] = []
@@ -114,7 +117,7 @@ export function hideLargeJsonStrings(
       const large =
         typeof value === "string" ? describeLargeValue(value) : undefined
       if (large) {
-        const key = values.length
+        const key = large.value
         const show = revealed.has(key)
           ? token
           : JSON.stringify(large.placeholder)
@@ -122,6 +125,7 @@ export function hideLargeJsonStrings(
         copied = close + 1
         values.push({
           key,
+          token,
           start: open + shift,
           end: open + shift + show.length,
           large,
@@ -150,4 +154,26 @@ export function hiddenValueAt(
     values.find((value) => value.start <= offset && offset <= value.end) ??
     values.find((value) => value.start >= lineStart && value.start <= lineEnd)
   )
+}
+
+// Puts the original tokens back into text copied from the shown text, which
+// starts at shownStart. A placeholder cut by the selection edge stays as shown.
+export function restoreHiddenValues(
+  values: readonly HiddenValue[],
+  copied: string,
+  shownStart: number,
+): string {
+  const parts: string[] = []
+  let position = 0
+  for (const value of values) {
+    if (value.revealed || value.end <= shownStart) continue
+    const placeholder = JSON.stringify(value.large.placeholder)
+    const index = copied.indexOf(placeholder, position)
+    if (index < 0) break
+    parts.push(copied.slice(position, index), value.token)
+    position = index + placeholder.length
+  }
+  if (!parts.length) return copied
+  parts.push(copied.slice(position))
+  return parts.join("")
 }

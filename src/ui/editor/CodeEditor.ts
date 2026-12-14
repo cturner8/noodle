@@ -249,16 +249,26 @@ export class CodeEditorRenderable extends TextareaRenderable {
     this.editBuffer.setCursorByOffset(cursor)
     this.scrollTo(scrollY)
   }
+  // Maps copied source text back to the original, given the source offset the
+  // selection starts at (for example, to restore hidden large values).
+  selectedTextTransform?: (text: string, sourceStart: number) => string
   override getSelectedText(): string {
     const selectedText = super.getSelectedText()
-    if (!selectedText || !this._foldManager.isFoldedDisplay) return selectedText
-
-    const selection = this.getSelection()
+    const selection = selectedText ? this.getSelection() : null
     if (!selection) return selectedText
     const start = this.editBuffer.offsetToPosition(selection.start)
-    return start
-      ? this._foldManager.getSelectedSourceText(start.row, selectedText)
-      : selectedText
+    let text = selectedText
+    let sourceStart = selection.start
+    if (this._foldManager.isFoldedDisplay && start) {
+      text = this._foldManager.getSelectedSourceText(start.row, selectedText)
+      const sourceLine = this._foldManager.displayLineToSourceLine(start.row)
+      sourceStart =
+        this.plainText
+          .split("\n")
+          .slice(0, sourceLine)
+          .reduce((offset, line) => offset + line.length + 1, 0) + start.col
+    }
+    return this.selectedTextTransform?.(text, sourceStart) ?? text
   }
   override get plainText(): string {
     return this._foldManager.sourceText

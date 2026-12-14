@@ -4,6 +4,7 @@ import {
   hiddenValueAt,
   hideLargeJsonStrings,
   largeValueBytes,
+  restoreHiddenValues,
   LARGE_VALUE_LIMIT,
 } from "../../src/ui/largeValue"
 import { parseVisualBody, visualSummary } from "../../src/ui/responseVisual"
@@ -64,6 +65,12 @@ describe("large value detection", () => {
     }
   })
 
+  it("sniffs a data URI that declares no type", () => {
+    const large = describeLargeValue(`data:;base64,${pngBase64}`)!
+    expect(large.base64?.mime).toBe("image/png")
+    expect(large.base64?.guessed).toBe(true)
+  })
+
   it("accepts unpadded base64url and saves other strings as UTF-8", () => {
     const url = describeLargeValue(`${"-_".repeat(LARGE_VALUE_LIMIT)}AB`)!
     expect(url.placeholder.startsWith("<base64 · ")).toBe(true)
@@ -107,6 +114,31 @@ describe("large value placeholders", () => {
     )
     const partial = `{"a":"${big}`
     expect(hideLargeJsonStrings(partial).text).toBe(partial)
+  })
+
+  it("keeps a revealed value open when formatting reorders members", () => {
+    const raw = `{"b":"${pngBase64}","1":"${big}"}`
+    const key = hideLargeJsonStrings(raw).values[0]!.key
+    // Formatting moves the integer-like key first.
+    const formatted = JSON.stringify(JSON.parse(raw), null, 2)
+    const shown = hideLargeJsonStrings(formatted, new Set([key]))
+    expect(shown.values.map((value) => value.revealed)).toEqual([false, true])
+    expect(shown.text).toContain(pngBase64)
+  })
+
+  it("restores original tokens in copied text", () => {
+    const shown = hideLargeJsonStrings(body)
+    // The whole text, then a slice that starts after the first value.
+    expect(restoreHiddenValues(shown.values, shown.text, 0)).toBe(body)
+    const second = shown.values[1]!
+    const lineStart = shown.text.lastIndexOf("\n", second.start) + 1
+    const copied = shown.text.slice(lineStart)
+    expect(restoreHiddenValues(shown.values, copied, lineStart)).toBe(
+      body.slice(body.lastIndexOf("\n", body.indexOf('"quoted"')) + 1),
+    )
+    // A placeholder cut by the selection edge stays as shown.
+    const cut = shown.text.slice(0, shown.values[0]!.start + 4)
+    expect(restoreHiddenValues(shown.values, cut, 0)).toBe(cut)
   })
 
   it("finds the value under the cursor or on its line", () => {
