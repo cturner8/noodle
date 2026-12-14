@@ -501,6 +501,13 @@ body_type: json`
     expect(cursor()).toEqual([2, 5])
     press("home", { ctrl: true, shift: true })
     expect(editor!.getSelectedText()).toBe("first\nsecond\nthird")
+    press("end", { ctrl: true })
+    expect(cursor()).toEqual([2, 5])
+    expect(editor!.hasSelection()).toBe(false)
+    press("home", { shift: true })
+    press("end")
+    expect(cursor()).toEqual([2, 5])
+    expect(editor!.hasSelection()).toBe(false)
   })
 
   it("selects to line edges with shift+Home/End in a read-only editor", async () => {

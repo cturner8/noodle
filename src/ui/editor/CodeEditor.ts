@@ -584,6 +584,9 @@ export class CodeEditorRenderable extends TextareaRenderable {
       this.toggleFold(this.logicalCursor.row)
       return true
     }
+    // OpenTUI only collapses a selection here; editors drop it and still move.
+    if (!key.shift && (key.name === "home" || key.name === "end"))
+      this.clearSelection()
     if ((!this._readOnly || key.shift) && this.isAtLineEdge(key)) return true
     if (this._readOnly) {
       const isSelectionNavigation =
@@ -682,7 +685,6 @@ export class CodeEditorRenderable extends TextareaRenderable {
     if (key.ctrl || key.meta || key.option || key.super || key.hyper)
       return false
     if (key.name !== "home" && key.name !== "end") return false
-    if (!key.shift && this.hasSelection()) return false
     const { col } = this.logicalCursor
     return key.name === "home"
       ? col === 0
