@@ -50,6 +50,7 @@ import type {
   TimelineEntry,
 } from "../schema"
 import type { TransportExecutionOptions } from "../requests/send"
+import { isNdjsonResponse, parseNdjsonBody, type NdjsonItem } from "../ndjson"
 import {
   deleteStoredSecret,
   ensureCollectionId,
@@ -730,6 +731,8 @@ export interface RequestRunResult {
     filename?: string
     outputFile?: string
     events?: SseEvent[]
+    // Parsed NDJSON lines (application/x-ndjson, application/ndjson).
+    items?: NdjsonItem[]
     bodyTruncated?: boolean
     receivedBytes?: number
     timeMs: number
@@ -1004,7 +1007,13 @@ async function runRequest(
                 }
               : {}),
           }
-        : { body: redactKnownSecrets(response.body, responseSecretValues) }),
+        : (() => {
+            const body = redactKnownSecrets(response.body, responseSecretValues)
+            // Items parse the redacted body, so they never hold a known secret.
+            return isNdjsonResponse(response.headers)
+              ? { body, items: parseNdjsonBody(body) }
+              : { body }
+          })()),
       ...(response.events
         ? {
             events: response.events.map((event) => ({

@@ -21,6 +21,8 @@ import type { ResponseQueryState } from "./responseQuery"
 
 export interface VisualSearchController {
   focus: () => void
+  // The node on the selected row, for value actions.
+  selected?: () => VisualNode | undefined
 }
 
 interface Row {
@@ -57,6 +59,7 @@ const previewWidth = (row: Row, width: number) =>
   Math.max(1, width - indentWidth(row) - 12 - row.nameWidth)
 const canExpand = (row: Row, width: number) =>
   row.node.children.length > 0 ||
+  row.node.large !== undefined ||
   (row.node.kind === "value" &&
     stringWidth(singleLine(row.node.value)) > previewWidth(row, width))
 
@@ -174,25 +177,34 @@ function buildRows(
 function rowText(row: Row, width: number, left: number, query: string) {
   const chevron = canExpand(row, width) ? (row.open ? "▾" : "▸") : " "
   const prefix = `${" ".repeat(indentWidth(row) + 1)}${chevron} `
-  const kind = row.node.kind.toUpperCase().padEnd(8)
+  const kind = (
+    row.node.invalid ? "INVALID" : row.node.kind.toUpperCase()
+  ).padEnd(8)
   const name = truncateToWidth(singleLine(row.node.label), row.nameWidth - 1)
   const label =
     name + " ".repeat(Math.max(1, row.nameWidth - stringWidth(name)))
-  let summary = singleLine(row.preview)
+  const full = row.open && row.node.kind === "value"
+  // An expanded placeholder shows the original value.
+  let summary = singleLine(full ? row.node.value : row.preview)
   const valueWidth = previewWidth(row, width)
   const match = query ? summary.toLowerCase().indexOf(query.toLowerCase()) : -1
   if (!row.open && match > valueWidth / 2)
     summary = `…${summary.slice(Math.max(0, match - 8))}`
   const value =
-    row.count +
-    (row.open && row.node.kind === "value"
-      ? summary
-      : truncateToWidth(summary, valueWidth))
+    row.count + (full ? summary : truncateToWidth(summary, valueWidth))
   const parts = [
     { text: prefix, color: "textMuted" as const },
-    { text: kind, color: "primary" as const },
+    {
+      text: kind,
+      color: row.node.invalid ? ("error" as const) : ("primary" as const),
+    },
     { text: label, color: "text" as const },
-    { text: value, color: "textMuted" as const },
+    {
+      text: value,
+      // A placeholder marks hidden text; Enter shows it.
+      color:
+        row.node.large && !full ? ("warning" as const) : ("textMuted" as const),
+    },
   ]
   const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" })
   let position = 0
@@ -287,6 +299,8 @@ export function ResponseVisualBody({
     return count
   }, [parsed, settled])
   const selectedIndex = Math.min(selected, Math.max(0, rows.length - 1))
+  const selectedNode = useRef<VisualNode | undefined>(undefined)
+  selectedNode.current = rows[selectedIndex]?.node
   useEffect(() => {
     if (pendingSelection.current === null) return
     const index = rows.findIndex(
@@ -386,6 +400,7 @@ export function ResponseVisualBody({
         setSearchVisible(true)
         setSearching(true)
       },
+      selected: () => selectedNode.current,
     }
     return () => {
       searchRef.current = null

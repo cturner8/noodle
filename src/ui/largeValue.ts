@@ -1,0 +1,147 @@
+import { responseImageFormat } from "../responseBody"
+import { formatSize } from "./format"
+
+// Strings longer than this many characters are shown as a placeholder. 64 Ki
+// characters are about 800 rows of an 80-column pane on one line: nobody reads
+// that inline, and highlighting, measuring, and searching it cost more than the
+// rest of a typical body. Tokens, ids, and prose stay far below it, while any
+// embedded file over 48 KiB crosses it once base64-encoded. It sits well under
+// the 5 MiB render guard, so a rendered body can still hide several values.
+export const LARGE_VALUE_LIMIT = 64 * 1024
+
+export interface LargeValue {
+  // The original string, kept for expand, copy, and save.
+  value: string
+  placeholder: string
+  // UTF-8 bytes of value.
+  size: number
+  // Set when value is base64; payloadStart skips a data URI prefix.
+  base64?: { payloadStart: number; mime?: string; guessed: boolean }
+}
+
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/
+const BASE64URL = /^[A-Za-z0-9_-]+$/
+const DATA_URI = /^data:([^;,]*)(?:;[^;,]*)*?;base64,/i
+
+function sniffMime(payload: string): string | undefined {
+  const head = Buffer.from(payload.slice(0, 32), "base64")
+  const image = responseImageFormat(head)
+  if (image) return `image/${image}`
+  const ascii = head.subarray(0, 4).toString("latin1")
+  if (ascii === "%PDF") return "application/pdf"
+  if (ascii === "PK\x03\x04") return "application/zip"
+  if (head[0] === 0x1f && head[1] === 0x8b) return "application/gzip"
+  return undefined
+}
+
+// Cheap checks only: one regex pass and a decode of the first 24 bytes.
+export function describeLargeValue(value: string): LargeValue | undefined {
+  if (value.length <= LARGE_VALUE_LIMIT) return undefined
+  const size = Buffer.byteLength(value, "utf8")
+  const dataUri = DATA_URI.exec(value.slice(0, 256))
+  const payloadStart = dataUri?.[0].length ?? 0
+  const payload = value.slice(payloadStart)
+  const base64 =
+    (payload.length % 4 === 0 && BASE64.test(payload)) ||
+    (payload.length % 4 !== 1 && BASE64URL.test(payload))
+  if (!base64)
+    return { value, size, placeholder: `<string · ${formatSize(size)}>` }
+  const declared = dataUri?.[1]?.trim().toLowerCase() || undefined
+  const mime = declared ?? sniffMime(payload)
+  const guessed = !declared && mime !== undefined
+  return {
+    value,
+    size,
+    base64: { payloadStart, mime, guessed },
+    placeholder: `<base64 · ${formatSize(size)}${mime ? ` · ${mime}${guessed ? "?" : ""}` : ""}>`,
+  }
+}
+
+// Saving a base64 value writes the decoded bytes; any other string is saved as UTF-8.
+export function largeValueBytes(large: LargeValue): Uint8Array {
+  return large.base64
+    ? new Uint8Array(
+        Buffer.from(large.value.slice(large.base64.payloadStart), "base64"),
+      )
+    : new TextEncoder().encode(large.value)
+}
+
+export interface HiddenValue {
+  // Offset of the string token in the source text; stable for one text.
+  key: number
+  // Range of the shown token in the returned text.
+  start: number
+  end: number
+  large: LargeValue
+  revealed: boolean
+}
+
+// Replaces long JSON string tokens with quoted placeholders, so the text stays
+// valid JSON for highlighting and folding. The source text is never changed.
+export function hideLargeJsonStrings(
+  text: string,
+  revealed: ReadonlySet<number> = new Set(),
+): { text: string; values: HiddenValue[] } {
+  const parts: string[] = []
+  const values: HiddenValue[] = []
+  let copied = 0
+  let shift = 0
+  let open = text.indexOf('"')
+  while (open >= 0) {
+    let close = text.indexOf('"', open + 1)
+    for (;;) {
+      if (close < 0) break
+      let backslashes = 0
+      while (text.charCodeAt(close - 1 - backslashes) === 92) backslashes++
+      if (backslashes % 2 === 0) break
+      close = text.indexOf('"', close + 1)
+    }
+    // An unterminated tail (a partial stream) stays as received.
+    if (close < 0) break
+    if (close - open - 1 > LARGE_VALUE_LIMIT) {
+      const token = text.slice(open, close + 1)
+      let value: unknown
+      try {
+        value = JSON.parse(token)
+      } catch {
+        // Not a JSON string literal (for example, it spans a raw newline).
+      }
+      const large =
+        typeof value === "string" ? describeLargeValue(value) : undefined
+      if (large) {
+        const show = revealed.has(open)
+          ? token
+          : JSON.stringify(large.placeholder)
+        parts.push(text.slice(copied, open), show)
+        copied = close + 1
+        values.push({
+          key: open,
+          start: open + shift,
+          end: open + shift + show.length,
+          large,
+          revealed: revealed.has(open),
+        })
+        shift += show.length - token.length
+      }
+    }
+    open = text.indexOf('"', close + 1)
+  }
+  if (!values.length) return { text, values }
+  parts.push(text.slice(copied))
+  return { text: parts.join(""), values }
+}
+
+// The value whose token holds offset, else the first one on the same line.
+export function hiddenValueAt(
+  text: string,
+  values: readonly HiddenValue[],
+  offset: number,
+): HiddenValue | undefined {
+  const lineStart = text.lastIndexOf("\n", offset - 1) + 1
+  const newline = text.indexOf("\n", offset)
+  const lineEnd = newline < 0 ? text.length : newline
+  return (
+    values.find((value) => value.start <= offset && offset <= value.end) ??
+    values.find((value) => value.start >= lineStart && value.start <= lineEnd)
+  )
+}

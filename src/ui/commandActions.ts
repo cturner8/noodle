@@ -31,6 +31,14 @@ import { launchExternalEditor, type ExternalEditor } from "../externalEditor"
 import { installNoodleSkill, type AgentSkillInstallResult } from "../agentSkill"
 import type { ResponseFilePending } from "./useOverlayState"
 import { openResponseFile, prepareResponseOutput } from "../responseFile"
+import {
+  responseByteSize,
+  responseContentType,
+  suggestedResponseFilename,
+} from "../responseBody"
+import type { Response } from "../schema"
+import { formatSize } from "./format"
+import { largeValueBytes, type LargeValue } from "./largeValue"
 import type { CodeEditorRenderable } from "./editor/CodeEditor"
 
 // Active runs allow inspection and navigation; writes stay locked across views.
@@ -123,6 +131,120 @@ export async function completeResponseFileSave(
   } finally {
     await output.close()
   }
+}
+
+// Base64 grows a body by a third, and terminal clipboards (OSC 52) often stop
+// near a few megabytes; larger bodies are saved to a file instead.
+export const BINARY_COPY_LIMIT = 1024 * 1024
+
+export function beginLargeValueSave(
+  large: LargeValue | undefined,
+  requestName: string,
+  setPending: (pending: ResponseFilePending) => void,
+): boolean {
+  if (!large) return false
+  // Save As works on a response; this one carries only the value's bytes.
+  const response: Response = {
+    status: 200,
+    statusText: "",
+    headers: { "content-type": large.base64?.mime ?? "text/plain" },
+    body: "",
+    bodyKind: "binary",
+    timeMs: 0,
+  }
+  Object.defineProperty(response, "bodyBytes", {
+    value: largeValueBytes(large),
+  })
+  setPending({ response, requestName: `${requestName}-value` })
+  return true
+}
+
+function binaryResponse(state: SendState | undefined): Response | undefined {
+  return state?.status === "done" &&
+    state.response.bodyKind === "binary" &&
+    state.response.bodyBytes
+    ? state.response
+    : undefined
+}
+
+export function responseMetadataText(
+  response: Response,
+  requestName: string,
+): string {
+  const size = responseByteSize(response)
+  return [
+    `Status: ${response.status}${response.statusText ? ` ${response.statusText}` : ""}`,
+    `Content-Type: ${responseContentType(response.headers)}`,
+    `Size: ${formatSize(size)} (${size} bytes)`,
+    `Filename: ${suggestedResponseFilename(response, requestName)}`,
+    ...(response.receivedBytes !== undefined
+      ? [`Received: ${response.receivedBytes} bytes (body truncated)`]
+      : []),
+  ].join("\n")
+}
+
+function copyText(
+  c: Pick<CommandActionsConfig, "renderer">,
+  text: string,
+  what: string,
+): boolean {
+  if (copyToClipboard(text, c.renderer)) {
+    showToast(`${what} copied`, "success")
+    return true
+  }
+  showToast(`Failed to copy ${what.toLowerCase()}`, "error")
+  return false
+}
+
+type ResponseCopyConfig = Pick<
+  CommandActionsConfig,
+  "renderer" | "responseStateRef" | "draftRef"
+>
+
+export function copyResponseMetadata(c: ResponseCopyConfig): boolean {
+  const response = binaryResponse(c.responseStateRef.current)
+  if (!response) return false
+  return copyText(
+    c,
+    responseMetadataText(
+      response,
+      c.draftRef.current.draft?.name ?? "response",
+    ),
+    "Response metadata",
+  )
+}
+
+// The base64 text to copy, or why this body cannot be copied that way.
+export function responseBase64(
+  state: SendState | undefined,
+): { text: string } | { error: string } | undefined {
+  const response = binaryResponse(state)
+  if (!response) return undefined
+  if ((state?.status === "done" && state.cancelled) || response.bodyTruncated)
+    return {
+      error: "Only part of this body was received; copy its metadata instead",
+    }
+  const size = responseByteSize(response)
+  if (size > BINARY_COPY_LIMIT)
+    return {
+      error: `Body is ${formatSize(size)}; base64 copy is limited to ${formatSize(BINARY_COPY_LIMIT)}. Save it as a file instead.`,
+    }
+  return { text: Buffer.from(response.bodyBytes!).toString("base64") }
+}
+
+export function copyResponseBase64(c: ResponseCopyConfig): boolean {
+  const copy = responseBase64(c.responseStateRef.current)
+  if (!copy) return false
+  if ("error" in copy) {
+    showToast(copy.error, "error")
+    return false
+  }
+  return copyText(c, copy.text, "Response body (base64)")
+}
+
+export function copyLargeValue(c: CommandActionsConfig): boolean {
+  const large = c.responseQueryRef.current?.largeValue?.()
+  return large ? copyText(c, large.value, "Value") : false
 }
 
 export function openSavedResponseFile(path: string | undefined): boolean {
@@ -275,6 +397,7 @@ export function deleteFolder(c: CommandActionsConfig): {
 export function copyResponseBody(c: CommandActionsConfig): boolean {
   if (c.consoleCopyRef?.current) return c.consoleCopyRef.current()
   const s = c.responseStateRef.current
+  if (binaryResponse(s)) return copyResponseBase64(c)
   if (s?.status !== "done" || s.response.bodyKind === "binary") return false
   const body = c.responseBodyForCopyRef.current ?? s.response.body
   if (copyToClipboard(body, c.renderer)) {

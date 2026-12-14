@@ -1,7 +1,9 @@
 import type { UseBindingsLayer } from "@opentui/keymap/react"
 import { cycleFocus } from "../focus"
 import {
+  copyLargeValue,
   copyResponseBody,
+  copyResponseMetadata,
   toggleResponseBodyView,
   getEditFolderYamlFile,
   getEditRequestYamlFile,
@@ -61,6 +63,16 @@ export function createGlobalLayers(
       global.responseFileActionsRef.current !== null
     )
   }
+  const largeValueActionEnabled = () =>
+    global.viewRef.current === "main" &&
+    keymap.getData("app.overlay") === "none" &&
+    keymap.getData("app.jump") !== "active" &&
+    keymap.getData("app.focus") === "response" &&
+    global.expandedRef.current !== "request" &&
+    !folder.folderViewRef.current &&
+    !isTextInputActive() &&
+    global.responseTabRef.current === "body" &&
+    global.responseQueryRef.current?.largeValue?.() !== undefined
   const shortcutEnabled = (binding: string, enabled = true) => {
     if (!enabled || !isTextInputActive()) return enabled
     const key = binding.startsWith("shift+") ? binding.slice(6) : binding
@@ -293,8 +305,9 @@ export function createGlobalLayers(
               global.viewRef.current === "main" &&
               (!!global.consoleCopyRef?.current ||
                 (global.responseStateRef.current.status === "done" &&
-                  global.responseStateRef.current.response.bodyKind !==
-                    "binary")),
+                  (global.responseStateRef.current.response.bodyKind !==
+                    "binary" ||
+                    !!global.responseStateRef.current.response.bodyBytes))),
           ),
         run: () => {
           copyResponseBody(actions)
@@ -342,6 +355,21 @@ export function createGlobalLayers(
         name: "response.save-file",
         enabled: binaryFileActionEnabled,
         run: () => global.responseFileActionsRef.current?.save(),
+      },
+      {
+        name: "response.copy-metadata",
+        enabled: binaryFileActionEnabled,
+        run: () => copyResponseMetadata(actions),
+      },
+      {
+        name: "response.value-copy",
+        enabled: largeValueActionEnabled,
+        run: () => copyLargeValue(actions),
+      },
+      {
+        name: "response.value-save",
+        enabled: largeValueActionEnabled,
+        run: () => global.responseFileActionsRef.current?.saveValue?.(),
       },
       {
         name: "response.open-file",
@@ -514,6 +542,15 @@ export function createGlobalLayers(
       ...(keybinds.response_open_file
         ? [{ key: keybinds.response_open_file, cmd: "response.open-file" }]
         : []),
+      ...(
+        [
+          ["response_copy_metadata", "response.copy-metadata"],
+          ["response_value_copy", "response.value-copy"],
+          ["response_value_save", "response.value-save"],
+        ] as const
+      ).flatMap(([name, cmd]) =>
+        keybinds[name] ? [{ key: keybinds[name], cmd }] : [],
+      ),
       { key: keybinds.response_query, cmd: "response.query" },
       {
         key: keybinds.response_body_view,

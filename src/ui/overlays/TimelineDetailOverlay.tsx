@@ -669,7 +669,7 @@ export function TimelineDetailOverlay({
               />
               {info?.truncated ? (
                 <text fg={theme.warning}>
-                  Body preview truncated; full body was not retained.
+                  {`Body preview truncated: showing ${(inlineBytes ?? info.size) < info.size ? `${formatSize(inlineBytes!)} of ${formatSize(info.size)}` : `the first ${formatSize(inlineBytes ?? info.size)}`}. The rest was not retained; send the request again to see all of it.`}
                 </text>
               ) : null}
               {binaryResponse ? (
@@ -682,7 +682,7 @@ export function TimelineDetailOverlay({
                 <box style={{ flexDirection: "column" }}>
                   <text
                     fg={theme.warning}
-                  >{`Body is ${formatSize(info!.size)}. It was not rendered automatically.`}</text>
+                  >{`Body is ${formatSize(info!.size)}, over the ${formatSize(AUTO_RENDER_LIMIT)} render limit, so none of it is shown.`}</text>
                   <box style={{ flexDirection: "row", gap: 1 }}>
                     <ActionButton
                       shortcut="v"

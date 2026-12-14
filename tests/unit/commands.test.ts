@@ -5,7 +5,7 @@ import { describe, it, expect, jest } from "bun:test"
 import type { CliRenderer } from "@opentui/core"
 import { buildCommandPaletteCommands } from "../../src/ui/commands"
 import type { CommandBuilderContext } from "../../src/ui/commands"
-import { bindingDefaults } from "../../src/ui/keybind"
+import { bindingDefaults, displayKey } from "../../src/ui/keybind"
 import type { Collection } from "../../src/schema"
 import { defaultOAuth2Auth } from "../../src/auth/defaults"
 import {
@@ -195,6 +195,47 @@ describe("buildCommandPaletteCommands", () => {
     expect(
       commands.find((command) => command.id === "response.open-file"),
     ).toBeUndefined()
+  })
+  it("offers binary copy and large value commands with their shortcuts", () => {
+    const ctx = minimalContext()
+    ctx.responseFileShortcutsAvailable = true
+    ctx.responseFileActions = {
+      save: () => true,
+      open: () => true,
+      saveValue: () => true,
+    }
+    ctx.responseStateRef.current = {
+      status: "done",
+      response: {
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        body: "",
+        bodyKind: "binary",
+        bodyBytes: new Uint8Array(),
+        timeMs: 1,
+      },
+    }
+    let ids = buildCommandPaletteCommands(ctx).map((command) => command.id)
+    expect(ids).toContain("response.copy-base64")
+    expect(ids).toContain("response.copy-metadata")
+    expect(ids).not.toContain("response.value-copy")
+    expect(
+      buildCommandPaletteCommands(ctx).find(
+        (command) => command.id === "response.copy-metadata",
+      )?.keybinding,
+    ).toBe(displayKey(ctx.keybinds.response_copy_metadata))
+    ctx.responseStateRef.current.response.bodyKind = "text"
+    ctx.responseQueryRef.current = {
+      canOpen: () => true,
+      isOpen: () => false,
+      open: () => true,
+      largeValue: () => ({ value: "v", placeholder: "<string · 1B>", size: 1 }),
+    }
+    ids = buildCommandPaletteCommands(ctx).map((command) => command.id)
+    expect(ids).not.toContain("response.copy-metadata")
+    expect(ids).toContain("response.value-copy")
+    expect(ids).toContain("response.value-save")
   })
   it("offers file actions only for a live response with original bytes", () => {
     const ctx = minimalContext()

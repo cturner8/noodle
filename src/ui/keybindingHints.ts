@@ -400,6 +400,16 @@ function getFooterHints(ctx: KeybindingHintsContext): HintSegment[] {
           word: "save file",
           command: "response.save-file",
         },
+        {
+          key: displayKey(kb.response_copy_body),
+          word: "copy base64",
+          command: "response.copy-body",
+        },
+        {
+          key: displayKey(kb.response_copy_metadata),
+          word: "copy info",
+          command: "response.copy-metadata",
+        },
         ...(ctx.responseFileSaved
           ? [
               {

@@ -10,6 +10,8 @@ const command = process.env.NOODLE_TEST_BINARY
 const encoder = new TextEncoder()
 const sseBody =
   ": hello\nid: 1\ndata: one known-stream-secret\n\nevent: tick\ndata: two\ndata: lines\n\n"
+const ndjsonBody =
+  '{"id":1,"token":"known-stream-secret"}\nnot json\n{"id":9007199254740993123}'
 let dir: string
 let server: ReturnType<typeof Bun.serve>
 let hits: number
@@ -55,6 +57,10 @@ beforeEach(async () => {
       if (path === "/text")
         return new Response("raw known-stream-secret\u0000bytes", {
           headers: { "Content-Type": "application/octet-stream" },
+        })
+      if (path === "/ndjson")
+        return new Response(ndjsonBody, {
+          headers: { "Content-Type": "application/x-ndjson" },
         })
       if (path === "/missing") return new Response("gone", { status: 404 })
       if (path === "/endless") {
@@ -115,6 +121,29 @@ describe("request run --stream", () => {
     const result = await run("--stream")
     expect(result.code).toBe(0)
     expect(result.stdout).toBe("raw known-stream-secret\u0000bytes")
+  })
+
+  it("writes NDJSON lines unchanged and parses them into items in --json", async () => {
+    await save("/ndjson")
+    const streamed = await run("--stream")
+    expect(streamed.code).toBe(0)
+    expect(streamed.stdout).toBe(ndjsonBody)
+    const result = await run("--json")
+    expect(result.code).toBe(0)
+    const response = JSON.parse(result.stdout).data.result.response
+    expect(response.items).toEqual([
+      { line: 1, value: { id: 1, token: "[REDACTED]" } },
+      {
+        line: 2,
+        invalid: true,
+        error: expect.any(String),
+        text: "not json",
+      },
+      { line: 3, value: { id: expect.any(Number) } },
+    ])
+    // Large integers keep their exact digits.
+    expect(result.stdout).toContain('"value":{"id":9007199254740993123}')
+    expect(result.stdout).not.toContain("known-stream-secret")
   })
 
   it("writes one redacted NDJSON object per SSE event", async () => {

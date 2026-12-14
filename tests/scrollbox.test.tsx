@@ -1224,7 +1224,7 @@ describe("ResponsePane scrollbox", () => {
         { width: 80, height: 12 },
       )
     await renderOnce()
-    expect(captureCharFrame()).toContain("not rendered automatically")
+    expect(captureCharFrame()).toContain("over the 5.0MB render limit")
     expect(renderer.root.findDescendantById("response-body-editor")).toBe(
       undefined,
     )
@@ -1234,7 +1234,10 @@ describe("ResponsePane scrollbox", () => {
     await renderOnce()
     const bodyEditor = renderer.root.findDescendantById("response-body-editor")
     expect(bodyEditor).toBeInstanceOf(CodeEditorRenderable)
-    expect((bodyEditor as CodeEditorRenderable).plainText).toBe(body)
+    // The rendered body keeps its one large value as a placeholder.
+    expect((bodyEditor as CodeEditorRenderable).plainText).toBe(
+      '{"payload":"<base64 · 5.0MB>"}',
+    )
     expect(bodyEditorAvailable).toBe(true)
   })
 
