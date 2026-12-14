@@ -51,6 +51,11 @@ describe("NDJSON parsing", () => {
     expect(parser.end()).toEqual([])
   })
 
+  it("skips the cut-off last line of a partial body", () => {
+    expect(parseNdjsonBody('{"a":1}\n{"b"', true)).toHaveLength(1)
+    expect(parseNdjsonBody('{"a":1}\n{"b"')).toHaveLength(2)
+  })
+
   it("preserves large number literals when serialized", () => {
     const [item] = parseNdjsonBody('{"id":9007199254740993123}\n')
     expect(JSON.stringify(item)).toBe(
@@ -123,8 +128,8 @@ describe("NDJSON items in JSON output", () => {
     expect(Object.getPrototypeOf((items[0] as { value: object }).value)).toBe(
       Object.prototype,
     )
-    // Invalid lines keep their text, which already came from the redacted body.
-    expect(items[1]).toMatchObject({ invalid: true, text: "bad s-k" })
+    // Invalid lines are mapped too.
+    expect(items[1]).toMatchObject({ invalid: true, text: "bad [REDACTED]" })
   })
 
   it("adds items only when a registered result is serialized", () => {

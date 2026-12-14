@@ -368,7 +368,9 @@ export function createGlobalLayers(
       },
       {
         name: "response.value-save",
-        enabled: largeValueActionEnabled,
+        enabled: () =>
+          largeValueActionEnabled() &&
+          !!global.responseFileActionsRef.current?.saveValue,
         run: () => global.responseFileActionsRef.current?.saveValue?.(),
       },
       {

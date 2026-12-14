@@ -278,7 +278,7 @@ export function ResponsePane({
   const [settledQuery, setSettledQuery] = useState("")
   const [showLargeBody, setShowLargeBody] = useState(false)
   // Positions (HiddenValue.key) of large values the reader expanded in place.
-  const revealRestore = useRef<{ offset: number; scrollY: number } | null>(null)
+  const revealRestore = useRef<{ index: number; scrollY: number } | null>(null)
   // The set applies only to the response view it was made in, so a new
   // response or filter starts collapsed on its first render.
   const [revealed, setRevealed] = useState<{
@@ -490,9 +490,10 @@ export function ResponsePane({
         const target = largeValueRef.current()
         if (target && "key" in target) {
           key.preventDefault()
-          // The text before the value is unchanged, so its start keeps the cursor line.
+          // The value keeps its position among the values; an equal value
+          // earlier in the text may expand too, so its new start is read later.
           revealRestore.current = {
-            offset: target.start,
+            index: shownBodyRef.current.values.indexOf(target),
             scrollY: bodyEditorRef.current.scrollY,
           }
           setRevealed((previous) => {
@@ -829,6 +830,8 @@ export function ResponsePane({
         : { text: displayedBody, values: [] },
     [jsonText, displayedBody, revealedValues],
   )
+  const shownBodyRef = useRef(shownBody)
+  shownBodyRef.current = shownBody
   // Copied selections hold the original values, not their placeholders.
   useEffect(() => {
     if (!bodyEditor) return
@@ -843,10 +846,11 @@ export function ResponsePane({
     const restore = revealRestore.current
     const editor = bodyEditorRef.current
     revealRestore.current = null
-    if (!restore || !editor) return
-    editor.cursorOffset = restore.offset
+    const value = restore && shownBody.values[restore.index]
+    if (!restore || !editor || !value) return
+    editor.cursorOffset = value.start
     editor.scrollTo(restore.scrollY)
-  }, [shownBody.text])
+  }, [shownBody])
   // Visual parses any JSON body, so its placeholders are counted from its rows.
   const visualLargeValues = useMemo(() => {
     if (visualBody?.kind !== "success") return []

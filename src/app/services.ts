@@ -1043,7 +1043,7 @@ async function runRequest(
     const body = resultResponse.body
     // JSON output adds items; parsing waits until then (see ndjsonItemsFor).
     ndjsonItemsFor.set(resultResponse, () =>
-      mapNdjsonStrings(parseNdjsonBody(body), (text) =>
+      mapNdjsonStrings(parseNdjsonBody(body, response.bodyTruncated), (text) =>
         redactKnownSecrets(text, responseSecretValues),
       ),
     )

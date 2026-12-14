@@ -155,6 +155,29 @@ describe("ResponsePane large values", () => {
     cleanup()
   })
 
+  it("keeps the cursor on the chosen copy of a repeated value", async () => {
+    const body = JSON.stringify({ a: big, b: big }, null, 2)
+    const { render, cleanup } = await frame(done(body, json), {
+      focused: true,
+    })
+    const editor = render.renderer.root.findDescendantById(
+      "response-body-editor",
+    ) as CodeEditorRenderable
+    for (let line = 0; line < 2; line++)
+      await act(async () => {
+        render.mockInput.pressArrow("down")
+        await render.renderOnce()
+      })
+    await act(async () => {
+      render.mockInput.pressEnter()
+      await render.renderOnce()
+    })
+    await render.renderOnce()
+    expect(editor.plainText).toContain(big)
+    expect(editor.logicalCursor.row).toBe(2)
+    cleanup()
+  })
+
   it("copies selected text with the original values", async () => {
     const body = JSON.stringify({ file: big, name: "kept" }, null, 2)
     const { render, cleanup } = await frame(done(body, json), {

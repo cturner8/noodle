@@ -62,9 +62,11 @@ export function createNdjsonParser(): NdjsonParser {
   }
 }
 
-export function parseNdjsonBody(text: string): NdjsonItem[] {
+// partial: the body is a cut-off prefix, so its unterminated last line is skipped.
+export function parseNdjsonBody(text: string, partial = false): NdjsonItem[] {
   const parser = createNdjsonParser()
-  return [...parser.push(text), ...parser.end()]
+  const items = parser.push(text)
+  return partial ? items : [...items, ...parser.end()]
 }
 
 // Result objects whose NDJSON items are built only when they are serialized as
@@ -89,7 +91,9 @@ export function mapNdjsonStrings(
     return target
   }
   const result = items.map((item) =>
-    "invalid" in item ? item : { line: item.line, value: copy(item.value) },
+    "invalid" in item
+      ? { ...item, error: map(item.error), text: map(item.text) }
+      : { line: item.line, value: copy(item.value) },
   )
   while (pending.length) {
     const [source, target] = pending.pop() as [

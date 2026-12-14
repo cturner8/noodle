@@ -166,10 +166,16 @@ export function restoreHiddenValues(
   const parts: string[] = []
   let position = 0
   for (const value of values) {
-    if (value.revealed || value.end <= shownStart) continue
+    // A value cut by the start of the selection stays as shown.
+    if (value.revealed || value.start < shownStart) continue
     const placeholder = JSON.stringify(value.large.placeholder)
-    const index = copied.indexOf(placeholder, position)
-    if (index < 0) break
+    // Unfolded text keeps shown offsets; folded text is searched in order.
+    const expected = value.start - shownStart
+    const index =
+      expected >= position && copied.startsWith(placeholder, expected)
+        ? expected
+        : copied.indexOf(placeholder, position)
+    if (index < 0) continue
     parts.push(copied.slice(position, index), value.token)
     position = index + placeholder.length
   }

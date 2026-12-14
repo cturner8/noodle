@@ -136,6 +136,15 @@ describe("large value placeholders", () => {
     expect(restoreHiddenValues(shown.values, copied, lineStart)).toBe(
       body.slice(body.lastIndexOf("\n", body.indexOf('"quoted"')) + 1),
     )
+    // A selection starting inside a placeholder still restores later values.
+    const fromInside = shown.text.slice(shown.values[0]!.start + 4)
+    const restored = restoreHiddenValues(
+      shown.values,
+      fromInside,
+      shown.values[0]!.start + 4,
+    )
+    expect(restored).toContain(shown.values[1]!.token)
+    expect(restored.startsWith(fromInside.slice(0, 10))).toBe(true)
     // A placeholder cut by the selection edge stays as shown.
     const cut = shown.text.slice(0, shown.values[0]!.start + 4)
     expect(restoreHiddenValues(shown.values, cut, 0)).toBe(cut)
