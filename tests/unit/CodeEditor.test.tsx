@@ -503,6 +503,46 @@ body_type: json`
     expect(editor!.getSelectedText()).toBe("first\nsecond\nthird")
   })
 
+  it("selects to line edges with shift+Home/End in a read-only editor", async () => {
+    let editor: CodeEditorRenderable | null = null
+    const content = Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n")
+    const { renderOnce } = await testRender(
+      <box width={40} height={6}>
+        <code-editor
+          ref={(r) => {
+            editor = r
+          }}
+          filetype="json"
+          theme={opencodeTheme}
+          initialValue={content}
+          readOnly
+          debounceMs={0}
+        />
+      </box>,
+      { width: 40, height: 6 },
+    )
+
+    await renderOnce()
+    editor!.focus()
+    editor!.setCursor(12, 3)
+    const press = (name: string, mods = {}) =>
+      expect(editor!.handleKeyPress(keyEvent(name, mods))).toBe(true)
+
+    press("home", { shift: true })
+    press("home", { shift: true })
+    expect(editor!.getSelectedText()).toBe("lin")
+    expect(editor!.logicalCursor.row).toBe(12)
+    press("end", { shift: true })
+    press("end", { shift: true })
+    expect(editor!.getSelectedText()).toBe("e 12")
+    expect(editor!.logicalCursor.row).toBe(12)
+
+    await renderOnce()
+    expect(editor!.scrollY).toBeGreaterThan(0)
+    press("home")
+    expect(editor!.scrollY).toBe(0)
+  })
+
   it("moves Home/End to the edges of a wrapped line", async () => {
     let editor: CodeEditorRenderable | null = null
     const line = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii"
