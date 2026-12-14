@@ -8,6 +8,7 @@ import {
 } from "../../src/ndjson"
 import { serializeCommandResult } from "../../src/app/commandResult"
 import { createNdjsonView, visualSummary } from "../../src/ui/responseVisual"
+import { LARGE_VALUE_LIMIT } from "../../src/ui/largeValue"
 
 describe("NDJSON parsing", () => {
   it("recognizes both NDJSON media types", () => {
@@ -87,6 +88,15 @@ describe("NDJSON Visual view", () => {
     ])
     expect(visualSummary(invalid.children[1]!)).toBe("{oops")
     expect(result.items).toHaveLength(3)
+  })
+
+  it("shows a large invalid line as a placeholder", () => {
+    const text = `{${"x".repeat(LARGE_VALUE_LIMIT)}`
+    const result = createNdjsonView().update(text, true)
+    if (result.visual.kind !== "success") throw new Error("expected rows")
+    const row = result.visual.root.children[0]!.children[1]!
+    expect(row.large?.value).toBe(text)
+    expect(visualSummary(row)).toStartWith("<string · ")
   })
 
   it("starts over when the body is not an extension of the previous one", () => {

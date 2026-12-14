@@ -679,25 +679,25 @@ export function ResponsePane({
   const bodyRendered =
     isDone && (bodySize <= AUTO_RENDER_LIMIT || showLargeBody)
 
+  // A cut-off body's last line is partial, not invalid.
+  const ndjsonFinal =
+    isDone &&
+    !liveResponse &&
+    !state.response.bodyTruncated &&
+    !(state.status === "done" && state.cancelled)
   // NDJSON parses incrementally: a live flush only parses its new lines.
   const ndjsonViewRef = useRef<ReturnType<typeof createNdjsonView> | null>(null)
   const ndjsonView = useMemo(() => {
     if (!ndjson || !bodyRendered || activeTab !== "body" || !visible)
       return null
     ndjsonViewRef.current ??= createNdjsonView()
-    // A cut-off body's last line is partial, not invalid.
-    return ndjsonViewRef.current.update(
-      state.response.body,
-      !liveResponse &&
-        !state.response.bodyTruncated &&
-        !(state.status === "done" && state.cancelled),
-    )
+    return ndjsonViewRef.current.update(state.response.body, ndjsonFinal)
   }, [
     ndjson,
     bodyRendered,
     activeTab,
     visible,
-    liveResponse !== undefined,
+    ndjsonFinal,
     isDone ? state.response.body : null,
   ])
   const invalidNdjson = useMemo(
@@ -734,9 +734,10 @@ export function ResponsePane({
         kind: "success" as const,
         value: JSON.parse(
           JSON.stringify(
-            (ndjsonView?.items ?? parseNdjsonBody(state.response.body)).flatMap(
-              (item) => ("invalid" in item ? [] : [item.value]),
-            ),
+            (
+              ndjsonView?.items ??
+              parseNdjsonBody(state.response.body, !ndjsonFinal)
+            ).flatMap((item) => ("invalid" in item ? [] : [item.value])),
           ),
         ) as unknown,
       }
@@ -747,6 +748,7 @@ export function ResponsePane({
     bodyView,
     ndjson,
     ndjsonView,
+    ndjsonFinal,
     isDone ? state.response.body : null,
   ])
 

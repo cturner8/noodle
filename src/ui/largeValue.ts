@@ -169,13 +169,11 @@ export function restoreHiddenValues(
     // A value cut by the start of the selection stays as shown.
     if (value.revealed || value.start < shownStart) continue
     const placeholder = JSON.stringify(value.large.placeholder)
-    // Unfolded text keeps shown offsets; folded text is searched in order.
-    const expected = value.start - shownStart
-    const index =
-      expected >= position && copied.startsWith(placeholder, expected)
-        ? expected
-        : copied.indexOf(placeholder, position)
-    if (index < 0) continue
+    // Copied text is a contiguous slice of the shown text (folded rows copy
+    // their whole block), so only the exact offset is a hidden value: a
+    // literal string that reads like a placeholder elsewhere stays as is.
+    const index = value.start - shownStart
+    if (index < position || !copied.startsWith(placeholder, index)) continue
     parts.push(copied.slice(position, index), value.token)
     position = index + placeholder.length
   }

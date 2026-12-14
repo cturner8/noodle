@@ -263,12 +263,12 @@ export class CodeEditorRenderable extends TextareaRenderable {
       text = this._foldManager.getSelectedSourceText(start.row, selectedText)
       const sourceLine = this._foldManager.displayLineToSourceLine(start.row)
       const lines = this.plainText.split("\n")
-      // A folded summary line is shorter or longer than its source line.
+      // A folded summary row copies its whole block from column 0.
       sourceStart =
         lines
           .slice(0, sourceLine)
           .reduce((offset, line) => offset + line.length + 1, 0) +
-        Math.min(start.col, lines[sourceLine]?.length ?? 0)
+        (this._foldManager.isFoldedSummaryLine(sourceLine) ? 0 : start.col)
     }
     return this.selectedTextTransform?.(text, sourceStart) ?? text
   }

@@ -150,6 +150,13 @@ describe("large value placeholders", () => {
     expect(restoreHiddenValues(shown.values, cut, 0)).toBe(cut)
   })
 
+  it("leaves a literal string that reads like a placeholder alone", () => {
+    const placeholder = describeLargeValue(big)!.placeholder
+    const raw = JSON.stringify({ note: placeholder, value: big })
+    const shown = hideLargeJsonStrings(raw)
+    expect(restoreHiddenValues(shown.values, shown.text, 0)).toBe(raw)
+  })
+
   it("finds the value under the cursor or on its line", () => {
     const shown = hideLargeJsonStrings(body)
     const [image, quoted] = shown.values

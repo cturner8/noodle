@@ -277,10 +277,9 @@ export function createNdjsonView() {
       const row = node(`line ${item.line}`, "object")
       if ("invalid" in item) {
         row.invalid = true
-        row.children.push(
-          node("error", "value", item.error),
-          node("text", "value", item.text),
-        )
+        const text = node("text", "value", item.text)
+        text.large = describeLargeValue(item.text)
+        row.children.push(node("error", "value", item.error), text)
       } else fillJsonNode(row, item.value, node)
       root.children.push(row)
     }

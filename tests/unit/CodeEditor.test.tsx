@@ -380,9 +380,16 @@ body_type: json`
     await renderOnce()
 
     editor!.setSelection(1, 4)
+    let sourceStart = -1
+    editor!.selectedTextTransform = (text, start) => {
+      sourceStart = start
+      return text
+    }
     expect(editor!.getSelectedText()).toBe(
       content.split("\n").slice(0, 3).join("\n"),
     )
+    // The folded row copies its whole block, so the copy starts at column 0.
+    expect(sourceStart).toBe(0)
   })
 
   it("folds and unfolds all regions", async () => {
