@@ -612,6 +612,8 @@ export class CodeEditorRenderable extends TextareaRenderable {
         this.scrollByViewport(-1)
         return true
       }
+      if (key.ctrl && (key.name === "home" || key.name === "end"))
+        return super.handleKeyPress(key)
       if (key.name === "home" && !key.shift) {
         this.scrollTo(0)
         return true

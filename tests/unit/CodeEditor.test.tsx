@@ -524,10 +524,15 @@ body_type: json`
 
     await renderOnce()
     editor!.focus()
-    editor!.setCursor(12, 3)
     const press = (name: string, mods = {}) =>
       expect(editor!.handleKeyPress(keyEvent(name, mods))).toBe(true)
 
+    press("end", { ctrl: true })
+    expect(editor!.logicalCursor.row).toBe(19)
+    press("home", { ctrl: true })
+    expect(editor!.logicalCursor.row).toBe(0)
+
+    editor!.setCursor(12, 3)
     press("home", { shift: true })
     press("home", { shift: true })
     expect(editor!.getSelectedText()).toBe("lin")
