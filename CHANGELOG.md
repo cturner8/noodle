@@ -10,6 +10,10 @@ All notable changes to Noodle are documented in this file.
 - Import and export Postman collection-level auth. Importing into an existing collection copies the source collection auth, or `none`, to the imported top-level folders and requests, so imported requests never send the destination collection's credentials. `collection inspect` does not print collection auth.
 - New requests from the TUI, `request create`, and OpenAPI, Swagger, and Insomnia imports inherit auth unless the source sets it.
 
+### 🐞 Fixes
+
+- In the code editor, `Home` and `End` now move to the start and end of the current line, and `Shift+Home`/`Shift+End` select to them. `Ctrl+Home` and `Ctrl+End` move to the start and end of the whole buffer.
+
 ### ⚠️ Upgrade notes
 
 - The first time this version loads an older collection, it rewrites it once so every request keeps its auth. Requests without auth under a folder with auth get `auth: { type: none }`, folder `auth: { type: none }` is removed, and `settings.yml` gets `schema_version: 2`. Commit these changes. Older Noodle versions reject a `settings.yml` that has `schema_version` or `auth`.

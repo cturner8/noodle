@@ -461,6 +461,130 @@ body_type: json`
     expect(editor!.plainText).toBe("{}")
   })
 
+  it("moves Home/End within the line and ctrl+Home/End across the buffer", async () => {
+    let editor: CodeEditorRenderable | null = null
+    const { renderOnce } = await testRender(
+      <box width={40} height={8}>
+        <code-editor
+          ref={(r) => {
+            editor = r
+          }}
+          filetype="json"
+          theme={opencodeTheme}
+          initialValue={"first\nsecond\nthird"}
+          debounceMs={0}
+        />
+      </box>,
+      { width: 40, height: 8 },
+    )
+
+    await renderOnce()
+    editor!.focus()
+    editor!.setCursor(1, 3)
+    const press = (name: string, mods = {}) =>
+      expect(editor!.handleKeyPress(keyEvent(name, mods))).toBe(true)
+    const cursor = () => [editor!.logicalCursor.row, editor!.logicalCursor.col]
+
+    press("home")
+    press("home")
+    expect(cursor()).toEqual([1, 0])
+    press("end")
+    press("end")
+    expect(cursor()).toEqual([1, 6])
+    press("home", { shift: true })
+    expect(editor!.getSelectedText()).toBe("second")
+    press("end", { shift: true })
+    expect(editor!.hasSelection()).toBe(false)
+    press("home", { ctrl: true })
+    expect(cursor()).toEqual([0, 0])
+    press("end", { ctrl: true })
+    expect(cursor()).toEqual([2, 5])
+    press("home", { ctrl: true, shift: true })
+    expect(editor!.getSelectedText()).toBe("first\nsecond\nthird")
+    press("end", { ctrl: true })
+    expect(cursor()).toEqual([2, 5])
+    expect(editor!.hasSelection()).toBe(false)
+    press("home", { shift: true })
+    press("end")
+    expect(cursor()).toEqual([2, 5])
+    expect(editor!.hasSelection()).toBe(false)
+  })
+
+  it("selects to line edges with shift+Home/End in a read-only editor", async () => {
+    let editor: CodeEditorRenderable | null = null
+    const content = Array.from({ length: 20 }, (_, i) => `line ${i}`).join("\n")
+    const { renderOnce } = await testRender(
+      <box width={40} height={6}>
+        <code-editor
+          ref={(r) => {
+            editor = r
+          }}
+          filetype="json"
+          theme={opencodeTheme}
+          initialValue={content}
+          readOnly
+          debounceMs={0}
+        />
+      </box>,
+      { width: 40, height: 6 },
+    )
+
+    await renderOnce()
+    editor!.focus()
+    const press = (name: string, mods = {}) =>
+      expect(editor!.handleKeyPress(keyEvent(name, mods))).toBe(true)
+
+    press("end", { ctrl: true })
+    expect(editor!.logicalCursor.row).toBe(19)
+    press("home", { ctrl: true })
+    expect(editor!.logicalCursor.row).toBe(0)
+
+    editor!.setCursor(12, 3)
+    press("home", { shift: true })
+    press("home", { shift: true })
+    expect(editor!.getSelectedText()).toBe("lin")
+    expect(editor!.logicalCursor.row).toBe(12)
+    press("end", { shift: true })
+    press("end", { shift: true })
+    expect(editor!.getSelectedText()).toBe("e 12")
+    expect(editor!.logicalCursor.row).toBe(12)
+
+    await renderOnce()
+    expect(editor!.scrollY).toBeGreaterThan(0)
+    press("home")
+    expect(editor!.scrollY).toBe(0)
+  })
+
+  it("moves Home/End to the edges of a wrapped line", async () => {
+    let editor: CodeEditorRenderable | null = null
+    const line = "aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii"
+    const { renderOnce } = await testRender(
+      <box width={20} height={8}>
+        <code-editor
+          ref={(r) => {
+            editor = r
+          }}
+          filetype="json"
+          theme={opencodeTheme}
+          initialValue={`${line}\nnext`}
+          debounceMs={0}
+        />
+      </box>,
+      { width: 20, height: 8 },
+    )
+
+    await renderOnce()
+    editor!.focus()
+    editor!.setCursor(0, 30)
+    editor!.handleKeyPress(keyEvent("home"))
+    expect(editor!.logicalCursor.col).toBe(0)
+    editor!.handleKeyPress(keyEvent("end"))
+    editor!.handleKeyPress(keyEvent("end", { shift: true }))
+    expect(editor!.logicalCursor.row).toBe(0)
+    expect(editor!.logicalCursor.col).toBe(line.length)
+    expect(editor!.hasSelection()).toBe(false)
+  })
+
   it("inserts a newline on shift+return", async () => {
     let editor: CodeEditorRenderable | null = null
     const content = `{"name":"hello"}`

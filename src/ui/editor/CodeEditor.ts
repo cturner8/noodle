@@ -15,6 +15,7 @@ import {
 } from "@opentui/core"
 import type { Theme } from "../theme-data"
 import {
+  CODE_EDITOR_KEY_BINDINGS,
   getAutoCloseCharacter,
   getEditorCommand,
   isPotentialEditKey,
@@ -118,6 +119,7 @@ export class CodeEditorRenderable extends TextareaRenderable {
       flexShrink: options.flexShrink,
       flexBasis: options.flexBasis,
       minHeight: options.minHeight,
+      keyBindings: CODE_EDITOR_KEY_BINDINGS,
     })
     this._readOnly = options.readOnly ?? false
     this._filetype = options.filetype
@@ -582,6 +584,10 @@ export class CodeEditorRenderable extends TextareaRenderable {
       this.toggleFold(this.logicalCursor.row)
       return true
     }
+    // OpenTUI only collapses a selection here; editors drop it and still move.
+    if (!key.shift && (key.name === "home" || key.name === "end"))
+      this.clearSelection()
+    if ((!this._readOnly || key.shift) && this.isAtLineEdge(key)) return true
     if (this._readOnly) {
       const isSelectionNavigation =
         key.shift &&
@@ -609,6 +615,8 @@ export class CodeEditorRenderable extends TextareaRenderable {
         this.scrollByViewport(-1)
         return true
       }
+      if (key.ctrl && (key.name === "home" || key.name === "end"))
+        return super.handleKeyPress(key)
       if (key.name === "home" && !key.shift) {
         this.scrollTo(0)
         return true
@@ -670,6 +678,17 @@ export class CodeEditorRenderable extends TextareaRenderable {
     const handled = super.handleKeyPress(normalizeEditorKey(key))
     if (handled) this.scheduleHighlight()
     return handled
+  }
+
+  // line-home/line-end jump to the adjacent line at an edge; Home/End stay put.
+  private isAtLineEdge(key: KeyEvent): boolean {
+    if (key.ctrl || key.meta || key.option || key.super || key.hyper)
+      return false
+    if (key.name !== "home" && key.name !== "end") return false
+    const { col } = this.logicalCursor
+    return key.name === "home"
+      ? col === 0
+      : col === this.editBuffer.getEOL().col
   }
 
   override destroy(): void {

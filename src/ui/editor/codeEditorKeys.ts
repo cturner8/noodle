@@ -1,4 +1,16 @@
-import type { KeyEvent } from "@opentui/core"
+import type { KeyEvent, TextareaOptions } from "@opentui/core"
+
+// OpenTUI binds Home/End to the whole buffer; editors expect the current line.
+export const CODE_EDITOR_KEY_BINDINGS: TextareaOptions["keyBindings"] = [
+  { name: "home", action: "line-home" },
+  { name: "end", action: "line-end" },
+  { name: "home", shift: true, action: "select-line-home" },
+  { name: "end", shift: true, action: "select-line-end" },
+  { name: "home", ctrl: true, action: "buffer-home" },
+  { name: "end", ctrl: true, action: "buffer-end" },
+  { name: "home", ctrl: true, shift: true, action: "select-buffer-home" },
+  { name: "end", ctrl: true, shift: true, action: "select-buffer-end" },
+]
 
 const OPEN_TO_CLOSE: Record<string, string> = {
   '"': '"',
