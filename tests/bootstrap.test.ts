@@ -75,11 +75,11 @@ describe("bootstrap", () => {
       startup = bootstrap({ collectionDir: tempDir() })
       await waiting.promise
       renderer.destroy()
-      // The destroyed renderer leaves no shutdown listeners behind.
-      expect(listeners()).toEqual(before)
       expect(exitSpy).not.toHaveBeenCalled()
       closed.resolve()
       await startup
+      // A closed renderer leaves no shutdown listeners behind.
+      expect(listeners()).toEqual(before)
       expect(exitSpy).toHaveBeenCalledWith(process.exitCode ?? 0)
     } finally {
       closed.resolve()

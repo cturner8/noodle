@@ -212,10 +212,6 @@ export async function bootstrap(options: BootstrapOptions): Promise<void> {
     ] as const
   ).filter((signal) => signal in constants.signals)
   for (const signal of signals) process.once(signal, shutdown)
-  // A destroyed renderer no longer owns the signals.
-  renderer.once("destroy", () => {
-    for (const signal of signals) process.off(signal, shutdown)
-  })
 
   renderer.on("selection", (selection) => {
     const text = selection.getSelectedText()
@@ -268,5 +264,7 @@ export async function bootstrap(options: BootstrapOptions): Promise<void> {
     </KeymapProvider>,
   )
   await renderer.closed
+  // Signals stay handled until the terminal is restored.
+  for (const signal of signals) process.off(signal, shutdown)
   process.exit(process.exitCode ?? 0)
 }

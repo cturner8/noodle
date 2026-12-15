@@ -1002,8 +1002,9 @@ export function ResponsePane({
     bodyView === "visual"
       ? visualLargeValues
       : shownBody.values.filter((value) => !value.revealed)
+  // Any shown text counts, including a filter result over the render guard.
   const largeValueNotice =
-    bodyRendered && hiddenValues.length ? (
+    isDone && !overRenderLimit && hiddenValues.length ? (
       <text fg={theme.warning}>
         {`${hiddenValues.length} large value${hiddenValues.length === 1 ? "" : "s"} (${formatSize(hiddenValues.reduce((total, value) => total + value.large.size, 0))}) shown as placeholder${hiddenValues.length === 1 ? "" : "s"}. On its ${bodyView === "visual" ? "row" : "line"}, Enter expands, ${displayKey(keybinds.response_value_copy)} copies, ${displayKey(keybinds.response_value_save)} saves.`}
       </text>

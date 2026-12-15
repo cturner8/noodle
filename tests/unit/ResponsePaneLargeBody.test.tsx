@@ -351,6 +351,29 @@ describe("ResponsePane NDJSON", () => {
     cleanup()
   })
 
+  it("explains placeholders in a filter result over the render guard", async () => {
+    const large = JSON.stringify(Array.from({ length: 90 }, () => ({ big })))
+    const queryRef = { current: null as ResponseQueryController | null }
+    const { render, cleanup } = await frame(done(large, json), {
+      focused: true,
+      queryRef,
+      width: 200,
+    })
+    await act(async () => {
+      queryRef.current?.open()
+      await render.renderOnce()
+    })
+    await act(async () => {
+      await render.mockInput.typeText("$[0]")
+      await render.renderOnce()
+    })
+    await waitForHookState(render, () =>
+      render.captureCharFrame().includes("1 large value"),
+    )
+    expect(render.captureCharFrame()).not.toContain("none of it is shown")
+    cleanup()
+  })
+
   it("keeps one value per line in Source and filters valid lines", async () => {
     const queryRef = { current: null as ResponseQueryController | null }
     const copyRef = { current: null as string | null }
