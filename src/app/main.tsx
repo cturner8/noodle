@@ -199,18 +199,23 @@ export async function bootstrap(options: BootstrapOptions): Promise<void> {
     shuttingDown = true
     void flushCookieJarsForShutdown().finally(() => renderer.destroy())
   }
-  for (const signal of [
-    "SIGINT",
-    "SIGTERM",
-    "SIGQUIT",
-    "SIGABRT",
-    "SIGHUP",
-    "SIGPIPE",
-    "SIGBREAK",
-    "SIGBUS",
-  ] as const) {
-    if (signal in constants.signals) process.once(signal, shutdown)
-  }
+  const signals = (
+    [
+      "SIGINT",
+      "SIGTERM",
+      "SIGQUIT",
+      "SIGABRT",
+      "SIGHUP",
+      "SIGPIPE",
+      "SIGBREAK",
+      "SIGBUS",
+    ] as const
+  ).filter((signal) => signal in constants.signals)
+  for (const signal of signals) process.once(signal, shutdown)
+  // A destroyed renderer no longer owns the signals.
+  renderer.once("destroy", () => {
+    for (const signal of signals) process.off(signal, shutdown)
+  })
 
   renderer.on("selection", (selection) => {
     const text = selection.getSelectedText()

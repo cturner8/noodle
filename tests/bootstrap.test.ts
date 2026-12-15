@@ -44,6 +44,10 @@ describe("bootstrap", () => {
   })
 
   it("waits for terminal cleanup before exiting", async () => {
+    // Counted before the test renderer adds and later removes its own.
+    const listeners = () =>
+      ["SIGINT", "SIGTERM"].map((signal) => process.listenerCount(signal))
+    const before = listeners()
     const core = await import("@opentui/core")
     const react = await import("@opentui/react")
     const { createTestRenderer } = await import("@opentui/core/testing")
@@ -71,6 +75,8 @@ describe("bootstrap", () => {
       startup = bootstrap({ collectionDir: tempDir() })
       await waiting.promise
       renderer.destroy()
+      // The destroyed renderer leaves no shutdown listeners behind.
+      expect(listeners()).toEqual(before)
       expect(exitSpy).not.toHaveBeenCalled()
       closed.resolve()
       await startup
