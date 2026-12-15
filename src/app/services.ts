@@ -51,6 +51,12 @@ import type {
 } from "../schema"
 import type { TransportExecutionOptions } from "../requests/send"
 import {
+  isNdjsonResponse,
+  mapNdjsonStrings,
+  ndjsonItemsFor,
+  parseNdjsonBody,
+} from "../ndjson"
+import {
   deleteStoredSecret,
   ensureCollectionId,
   getStoredSecret,
@@ -1028,6 +1034,19 @@ async function runRequest(
     ...(authWarnings.length > 0
       ? { warnings: [...new Set(authWarnings)] }
       : {}),
+  }
+  const resultResponse = result.response
+  if (
+    resultResponse?.body !== undefined &&
+    isNdjsonResponse(response.headers)
+  ) {
+    const body = resultResponse.body
+    // JSON output adds items; parsing waits until then (see ndjsonItemsFor).
+    ndjsonItemsFor.set(resultResponse, () =>
+      mapNdjsonStrings(parseNdjsonBody(body, response.bodyTruncated), (text) =>
+        redactKnownSecrets(text, responseSecretValues),
+      ),
+    )
   }
   // A cancelled body is partial; saving it would look like a complete download.
   if (output && lifecycle.status !== "cancelled") {

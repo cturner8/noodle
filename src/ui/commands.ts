@@ -40,6 +40,9 @@ import {
   canGenerateClientCode,
   fetchOAuth2Token,
   copyOAuth2Token,
+  copyLargeValue,
+  copyResponseBase64,
+  copyResponseMetadata,
   clearCurrentOAuth2Token,
   hasOAuth2Auth,
   cycleEnvironment,
@@ -912,6 +915,24 @@ export function buildCommandPaletteCommands(
             section: "Response",
             run: ctx.responseFileActions.save,
           },
+          {
+            id: "response.copy-base64",
+            label: "Copy Response Body as Base64",
+            keybinding: ctx.responseFileShortcutsAvailable
+              ? displayKey(keybinds.response_copy_body)
+              : undefined,
+            section: "Response",
+            run: () => copyResponseBase64(ctx),
+          },
+          {
+            id: "response.copy-metadata",
+            label: "Copy Response Metadata",
+            keybinding: ctx.responseFileShortcutsAvailable
+              ? displayKey(keybinds.response_copy_metadata)
+              : undefined,
+            section: "Response",
+            run: () => copyResponseMetadata(ctx),
+          },
           ...(ctx.responseFileActions.savedPath
             ? [
                 {
@@ -922,6 +943,33 @@ export function buildCommandPaletteCommands(
                     : undefined,
                   section: "Response",
                   run: ctx.responseFileActions.open,
+                },
+              ]
+            : []),
+        ]
+      : []),
+    ...(ctx.responseFileActions &&
+    ctx.responseQueryRef.current?.largeValue?.() !== undefined
+      ? [
+          {
+            id: "response.value-copy",
+            label: "Copy Large Value",
+            keybinding: ctx.responseFileShortcutsAvailable
+              ? displayKey(keybinds.response_value_copy)
+              : undefined,
+            section: "Response",
+            run: () => copyLargeValue(ctx),
+          },
+          ...(ctx.responseFileActions.saveValue
+            ? [
+                {
+                  id: "response.value-save",
+                  label: "Save Large Value",
+                  keybinding: ctx.responseFileShortcutsAvailable
+                    ? displayKey(keybinds.response_value_save)
+                    : undefined,
+                  section: "Response",
+                  run: ctx.responseFileActions.saveValue,
                 },
               ]
             : []),

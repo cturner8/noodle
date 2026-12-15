@@ -1,3 +1,5 @@
+import { ndjsonItemsFor } from "../ndjson"
+
 export interface CommandResult<T> {
   data: T
   failed?: boolean
@@ -9,11 +11,20 @@ export interface CommandResult<T> {
 export type HumanFormatter<T> = (data: T) => string | undefined
 
 export function serializeCommandResult<T>(result: CommandResult<T>): string {
-  return `${JSON.stringify({
-    status: result.failed ? "error" : "success",
-    data: result.data,
-    errors: result.failed ? (result.errors ?? ["command failed"]) : [],
-  })}\n`
+  return `${JSON.stringify(
+    {
+      status: result.failed ? "error" : "success",
+      data: result.data,
+      errors: result.failed ? (result.errors ?? ["command failed"]) : [],
+    },
+    (_key, value: unknown) => {
+      const items =
+        value !== null && typeof value === "object"
+          ? ndjsonItemsFor.get(value)
+          : undefined
+      return items ? { ...(value as object), items: items() } : value
+    },
+  )}\n`
 }
 
 export async function emitCommand<T>(

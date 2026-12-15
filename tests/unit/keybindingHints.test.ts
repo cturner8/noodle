@@ -76,6 +76,8 @@ describe("getKeybindingHints footer", () => {
         ...kb,
         response_save_file: "alt+s",
         response_open_file: "alt+o",
+        response_copy_body: "alt+b",
+        response_copy_metadata: "alt+d",
       },
       sendState: {
         status: "done",
@@ -92,14 +94,26 @@ describe("getKeybindingHints footer", () => {
     })
     expect(getKeybindingHints(context).footer).toEqual([
       seg("alt+s", "save file", "response.save-file"),
+      seg("alt+b", "copy base64", "response.copy-body"),
+      seg("alt+d", "copy info", "response.copy-metadata"),
       seg("f2", "expand", "request.expand-toggle"),
     ])
     context.responseFileSaved = true
     expect(getKeybindingHints(context).footer).toEqual([
       seg("alt+s", "save file", "response.save-file"),
       seg("alt+o", "open file", "response.open-file"),
+      seg("alt+b", "copy base64", "response.copy-body"),
+      seg("alt+d", "copy info", "response.copy-metadata"),
       seg("f2", "expand", "request.expand-toggle"),
     ])
+    // A body that cannot be copied as base64 drops that hint.
+    if (context.sendState.status === "done")
+      context.sendState.response.bodyTruncated = true
+    expect(
+      getKeybindingHints(context).footer.map((hint) => hint.command),
+    ).not.toContain("response.copy-body")
+    if (context.sendState.status === "done")
+      context.sendState.response.bodyTruncated = undefined
     context.tab = "headers"
     expect(getKeybindingHints(context).footer).toEqual([
       seg("f2", "expand", "request.expand-toggle"),

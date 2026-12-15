@@ -1029,7 +1029,7 @@ describe("visual response body", () => {
   it("keeps the large body gate ahead of visual parsing", async () => {
     const view = await mount('"' + "x".repeat(5 * 1024 * 1024) + '"')
     await view.visual()
-    expect(view.captureCharFrame()).toContain("not rendered automatically")
+    expect(view.captureCharFrame()).toContain("over the 5.0MB render limit")
     expect(view.captureCharFrame()).toContain("v view body")
     expect(view.captureCharFrame()).not.toContain("ctrl+b copy")
     expect(

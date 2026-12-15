@@ -155,7 +155,9 @@ describe("ResponsePane streaming", () => {
         truncated: true,
       },
     })
-    expect(text).toContain("Stopped retaining after 64.0MB; received 70.0MB.")
+    expect(text).toContain(
+      "Stopped retaining after 64.0MB: 6.0MB of 70.0MB not shown.",
+    )
   })
 
   it("warns when the live preview of an uncapped body stops", async () => {
@@ -175,7 +177,9 @@ describe("ResponsePane streaming", () => {
         truncated: false,
       },
     })
-    expect(text).toContain("Stopped retaining after 64.0MB; received 70.0MB.")
+    expect(text).toContain(
+      "Stopped retaining after 64.0MB: 6.0MB of 70.0MB not shown.",
+    )
     expect(text).toContain("streaming")
   })
 

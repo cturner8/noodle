@@ -249,16 +249,51 @@ export class CodeEditorRenderable extends TextareaRenderable {
     this.editBuffer.setCursorByOffset(cursor)
     this.scrollTo(scrollY)
   }
+  // Maps copied source text back to the original, given the source offset the
+  // selection starts at (for example, to restore hidden large values).
+  selectedTextTransform?: (text: string, sourceStart: number) => string
   override getSelectedText(): string {
     const selectedText = super.getSelectedText()
-    if (!selectedText || !this._foldManager.isFoldedDisplay) return selectedText
-
-    const selection = this.getSelection()
+    const selection = selectedText ? this.getSelection() : null
     if (!selection) return selectedText
     const start = this.editBuffer.offsetToPosition(selection.start)
-    return start
-      ? this._foldManager.getSelectedSourceText(start.row, selectedText)
-      : selectedText
+    const text =
+      this._foldManager.isFoldedDisplay && start
+        ? this._foldManager.getSelectedSourceText(start.row, selectedText)
+        : selectedText
+    // A selection from the end of a row starts at the newline before the next
+    // row, which for a folded summary is the end of its whole block.
+    const sourceStart =
+      this._foldManager.isFoldedDisplay && start && selectedText[0] === "\n"
+        ? this.sourceIndexAt(
+            this.editBuffer.getLineStartOffset(start.row + 1),
+          ) - 1
+        : this.sourceIndexAt(selection.start)
+    return this.selectedTextTransform?.(text, sourceStart) ?? text
+  }
+  // The cursor as a UTF-16 index in plainText (the source, without folds).
+  get sourceCursorIndex(): number {
+    return this.sourceIndexAt(this.cursorOffset)
+  }
+  // Editor offsets count display cells, so wide characters shift them from
+  // string indices; this maps one to its UTF-16 index in the source.
+  private sourceIndexAt(offset: number): number {
+    const index = this.editBuffer.cellOffsetToStringIndex(offset)
+    const position = this.editBuffer.offsetToPosition(offset)
+    if (!this._foldManager.isFoldedDisplay || !position) return index
+    const sourceLine = this._foldManager.displayLineToSourceLine(position.row)
+    const lines = this.plainText.split("\n")
+    const lineStart = lines
+      .slice(0, sourceLine)
+      .reduce((total, line) => total + line.length + 1, 0)
+    // A folded summary row copies its whole block from column 0.
+    if (this._foldManager.isFoldedSummaryLine(sourceLine)) return lineStart
+    const column =
+      index -
+      this.editBuffer.cellOffsetToStringIndex(
+        this.editBuffer.getLineStartOffset(position.row),
+      )
+    return lineStart + Math.min(column, lines[sourceLine]?.length ?? 0)
   }
   override get plainText(): string {
     return this._foldManager.sourceText

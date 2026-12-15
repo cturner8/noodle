@@ -98,9 +98,11 @@ describe("TimelineDetailOverlay", () => {
       { initialTab: "response" },
     )
     await act(async () => h.renderOnce())
-    expect(h.captureCharFrame()).toContain("Body preview truncated")
+    expect(h.captureCharFrame()).toContain(
+      "Body preview truncated: showing 7B of 8.0MB",
+    )
     expect(h.captureCharFrame()).toContain("preview")
-    expect(h.captureCharFrame()).not.toContain("not rendered automatically")
+    expect(h.captureCharFrame()).not.toContain("over the 5.0MB render limit")
     h.cleanup()
   })
 
@@ -514,7 +516,7 @@ describe("TimelineDetailOverlay", () => {
     await renderOnce()
     await act(async () => host.press("right"))
     await renderOnce()
-    expect(captureCharFrame()).toContain("not rendered automatically")
+    expect(captureCharFrame()).toContain("over the 5.0MB render limit")
     cleanup()
   })
 
@@ -537,7 +539,7 @@ describe("TimelineDetailOverlay", () => {
     await renderOnce()
     await act(async () => host.press("right"))
     await renderOnce()
-    expect(captureCharFrame()).toContain("not rendered automatically")
+    expect(captureCharFrame()).toContain("over the 5.0MB render limit")
     cleanup()
   })
 
@@ -560,7 +562,7 @@ describe("TimelineDetailOverlay", () => {
     await renderOnce()
     await act(async () => host.press("right"))
     await renderOnce()
-    expect(captureCharFrame()).toContain("not rendered automatically")
+    expect(captureCharFrame()).toContain("over the 5.0MB render limit")
     cleanup()
   })
 
@@ -606,7 +608,7 @@ describe("TimelineDetailOverlay", () => {
     await renderOnce()
     await act(async () => host.press("right"))
     await renderOnce()
-    expect(captureCharFrame()).toContain("not rendered automatically")
+    expect(captureCharFrame()).toContain("over the 5.0MB render limit")
     cleanup()
   })
 
@@ -630,8 +632,8 @@ describe("TimelineDetailOverlay", () => {
     await act(async () => host.press("right"))
     await renderOnce()
     const text = captureCharFrame()
-    expect(text).toContain("full body was not retained")
-    expect(text).toContain("not rendered automatically")
+    expect(text).toContain("showing the first 64.0MB")
+    expect(text).toContain("over the 5.0MB render limit")
     cleanup()
   })
 

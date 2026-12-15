@@ -1,3 +1,4 @@
+import { base64CopyError } from "./commandActions"
 import type { Focus } from "./focus"
 import type { Keybinds } from "./keybind"
 import { displayKey } from "./keybind"
@@ -409,6 +410,20 @@ function getFooterHints(ctx: KeybindingHintsContext): HintSegment[] {
               },
             ]
           : []),
+        ...(base64CopyError(ctx.sendState)
+          ? []
+          : [
+              {
+                key: displayKey(kb.response_copy_body),
+                word: "copy base64",
+                command: "response.copy-body",
+              },
+            ]),
+        {
+          key: displayKey(kb.response_copy_metadata),
+          word: "copy info",
+          command: "response.copy-metadata",
+        },
         {
           key: displayKey(kb.pane_expand),
           word: "expand",

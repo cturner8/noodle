@@ -1,6 +1,8 @@
 import { parser } from "sax"
 import { isRawJsonNumber, parseJsonPreservingNumbers } from "../lang/formatJson"
 import type { SseEvent } from "../schema"
+import { createNdjsonParser, type NdjsonItem } from "../ndjson"
+import { describeLargeValue, type LargeValue } from "./largeValue"
 
 export interface VisualNode {
   id: number
@@ -10,6 +12,40 @@ export interface VisualNode {
   children: VisualNode[]
   element?: boolean
   preserveSpace?: boolean
+  // A long string shown as a placeholder until the row is expanded.
+  large?: LargeValue
+  // An NDJSON line that is not valid JSON.
+  invalid?: boolean
+}
+
+type NewNode = (
+  label: string,
+  kind: VisualNode["kind"],
+  value?: string,
+) => VisualNode
+
+// Fills node with a parsed JSON value without recursion, so deep bodies cannot overflow the stack.
+function fillJsonNode(root: VisualNode, rootValue: unknown, node: NewNode) {
+  const pending = [{ node: root, value: rootValue }]
+  while (pending.length) {
+    const current = pending.pop()!
+    const value = current.value
+    if (value === null || typeof value !== "object" || isRawJsonNumber(value)) {
+      current.node.kind = "value"
+      current.node.value = isRawJsonNumber(value)
+        ? value.rawJSON
+        : JSON.stringify(value)
+      if (typeof value === "string")
+        current.node.large = describeLargeValue(value)
+      continue
+    }
+    current.node.kind = Array.isArray(value) ? "array" : "object"
+    for (const [key, childValue] of Object.entries(value)) {
+      const child = node(Array.isArray(value) ? `[${key}]` : key, "object")
+      current.node.children.push(child)
+      pending.push({ node: child, value: childValue })
+    }
+  }
 }
 
 export type VisualBody =
@@ -32,30 +68,8 @@ export function parseVisualBody(body: string): VisualBody {
   })
   try {
     if (!body.trimStart().startsWith("<")) {
-      const value = parseJsonPreservingNumbers(body)
       const root = node("Response", "object")
-      const pending = [{ node: root, value }]
-      while (pending.length) {
-        const current = pending.pop()!
-        const value = current.value
-        if (
-          value === null ||
-          typeof value !== "object" ||
-          isRawJsonNumber(value)
-        ) {
-          current.node.kind = "value"
-          current.node.value = isRawJsonNumber(value)
-            ? value.rawJSON
-            : JSON.stringify(value)
-          continue
-        }
-        current.node.kind = Array.isArray(value) ? "array" : "object"
-        for (const [key, childValue] of Object.entries(value)) {
-          const child = node(Array.isArray(value) ? `[${key}]` : key, "object")
-          current.node.children.push(child)
-          pending.push({ node: child, value: childValue })
-        }
-      }
+      fillJsonNode(root, parseJsonPreservingNumbers(body), node)
       return { kind: "success", root }
     }
 
@@ -190,6 +204,7 @@ export function visualChildren(
 }
 
 export function visualSummary(node: VisualNode): string {
+  if (node.large) return node.large.placeholder
   if (node.kind === "value") return node.value
   if (
     node.element &&
@@ -230,4 +245,71 @@ export function sseVisualBody(events: readonly SseEvent[]): VisualBody {
     root.children.push(record)
   })
   return { kind: "success", root }
+}
+
+export interface NdjsonView {
+  items: NdjsonItem[]
+  visual: VisualBody
+}
+
+// Builds NDJSON items and Visual rows as text arrives. A body that extends the
+// previous one parses only its new text; any other body starts over. The last
+// line without a newline is parsed once final is set.
+export function createNdjsonView() {
+  let text = ""
+  let ended = false
+  let nextId = 0
+  let parser = createNdjsonParser()
+  let items: NdjsonItem[] = []
+  const node: NewNode = (label, kind, value = "") => ({
+    id: nextId++,
+    label,
+    kind,
+    value,
+    children: [],
+  })
+  let root = node("Lines", "array")
+  // The same result object while nothing changes, so Visual state survives re-renders.
+  let result: NdjsonView | undefined
+  const add = (added: NdjsonItem[]) => {
+    for (const item of added) {
+      items.push(item)
+      const row = node(`line ${item.line}`, "object")
+      if ("invalid" in item) {
+        row.invalid = true
+        const text = node("text", "value", item.text)
+        text.large = describeLargeValue(item.text)
+        row.children.push(node("error", "value", item.error), text)
+      } else fillJsonNode(row, item.value, node)
+      root.children.push(row)
+    }
+  }
+  return {
+    update(body: string, final: boolean): NdjsonView {
+      if (result && body === text && ended === final) return result
+      // A finished view starts over for any change, including a resend that
+      // is cut off with the same text.
+      if (!body.startsWith(text) || ended) {
+        text = ""
+        ended = false
+        nextId = 0
+        parser = createNdjsonParser()
+        items = []
+        root = node("Lines", "array")
+      }
+      if (body.length > text.length) add(parser.push(body.slice(text.length)))
+      text = body
+      if (final && !ended) {
+        ended = true
+        add(parser.end())
+      }
+      result = {
+        items,
+        visual: items.length
+          ? { kind: "success", root }
+          : { kind: "empty", message: "(no lines)" },
+      }
+      return result
+    },
+  }
 }

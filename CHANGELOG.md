@@ -10,6 +10,12 @@ All notable changes to Noodle are documented in this file.
 - Import and export Postman collection-level auth. Importing into an existing collection copies the source collection auth, or `none`, to the imported top-level folders and requests, so imported requests never send the destination collection's credentials. `collection inspect` does not print collection auth.
 - New requests from the TUI, `request create`, and OpenAPI, Swagger, and Insomnia imports inherit auth unless the source sets it.
 
+- Show NDJSON responses (`application/x-ndjson`, `application/ndjson`) one value per line. Press `m` for a Visual view with one row per line, updated as lines arrive. Invalid lines are marked `INVALID` with their parse error, a notice counts them, and the other lines still parse. The JSONPath filter treats the valid lines as an array.
+- `noodle request run --stream` writes NDJSON lines unchanged, and `--json` adds a parsed `items` array with one entry per line. Invalid lines appear as `{ line, invalid: true, error, text }`.
+- Replace JSON strings longer than 64 Ki characters with a compact placeholder in the Source and Visual views, such as `<base64 · 2.4MB · image/png?>` or `<string · 812.0KB>`. Noodle recognizes base64 and data URIs and guesses the type from the first decoded bytes. Press Enter on the value to expand it, `Ctrl+Alt+Y` to copy it, or `Ctrl+Alt+V` to save it (base64 is decoded). Copy body, the JSONPath filter, captures, assertions, post scripts, and tests still read the original value.
+- Copy a binary response as base64 with `Ctrl+Alt+B` (up to 1 MiB), or copy its status, content type, size, and filename with `Ctrl+Alt+D`. Both actions are also in the command palette and next to Save file.
+- Say how much is hidden and how to get it wherever Noodle shows less than the full body: the 5 MiB render guard, the stream retention limit, large value placeholders, and truncated Timeline and Runner previews.
+
 ### 🐞 Fixes
 
 - In the code editor, `Home` and `End` now move to the start and end of the current line, and `Shift+Home`/`Shift+End` select to them. `Ctrl+Home` and `Ctrl+End` move to the start and end of the whole buffer.
@@ -21,6 +27,8 @@ All notable changes to Noodle are documented in this file.
 ### 📚 Documentation
 
 - Update the `noodle-use` skill with collection-level auth, inheritance order, import behavior, and the one-time upgrade.
+- Document NDJSON `--stream` output and `--json` `items` in the `noodle-use` automation contract.
+- Update the `noodle-dev` skill with binary copy actions, large value placeholders, and incremental NDJSON parsing.
 
 ## [1.1.0] - 2026-12-08
 

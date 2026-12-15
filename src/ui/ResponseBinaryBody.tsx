@@ -169,7 +169,14 @@ export function ResponseBinaryBody({
       (ctx) => {
         const overlay = keymap.getData("app.overlay")
         if (overlay && overlay !== "none") return
-        if (ctx.event.name === "v" && previewable && large && !activated) {
+        if (
+          ctx.event.name === "v" &&
+          !ctx.event.ctrl &&
+          !ctx.event.meta &&
+          previewable &&
+          large &&
+          !activated
+        ) {
           ctx.event.preventDefault()
           ctx.event.stopPropagation()
           setActivated(true)

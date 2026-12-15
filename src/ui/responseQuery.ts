@@ -1,5 +1,6 @@
 import { JSONPath } from "jsonpath-plus"
 import { parseResponseBody } from "../response"
+import type { LargeValue } from "./largeValue"
 
 export type ResponseQueryResult =
   | { kind: "success"; body: string; matchCount: number }
@@ -15,6 +16,8 @@ export interface ResponseQueryController {
   open: () => boolean
   canToggleView?: () => boolean
   toggleView?: () => void
+  // The large value under the Source cursor or on the selected Visual row.
+  largeValue?: () => LargeValue | undefined
 }
 
 export function queryResponseBody(

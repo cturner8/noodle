@@ -5,6 +5,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useLayoutEffect,
   useState,
 } from "react"
 import { useKeyboard } from "@opentui/react"
@@ -64,16 +65,35 @@ import {
   type VisualSearchController,
   type VisualSession,
 } from "./ResponseVisualBody"
-import { parseVisualBody, sseVisualBody } from "./responseVisual"
+import {
+  createNdjsonView,
+  parseVisualBody,
+  sseVisualBody,
+} from "./responseVisual"
 import { parseSseBody } from "../sse"
+import { isNdjsonResponse, parseNdjsonBody } from "../ndjson"
+import {
+  hiddenValueAt,
+  hideLargeJsonStrings,
+  restoreHiddenValues,
+  type LargeValue,
+} from "./largeValue"
+import { base64CopyError } from "./commandActions"
 import { STREAM_EVENT_LIMIT, STREAM_RETAIN_LIMIT } from "../executionBounds"
 import { scriptExecutionSucceeded } from "../preRequestScript"
-import { responseByteSize, responseContentType } from "../responseBody"
+import {
+  parsedResponseContentType,
+  responseByteSize,
+  responseContentType,
+} from "../responseBody"
 import { ResponseBinaryBody } from "./ResponseBinaryBody"
 import { ResponseFileContext } from "./responseFileContext"
 import { ActionButton } from "./ActionButton"
 import { bindingDefaults, displayKey, type Keybinds } from "./keybind"
 
+const NO_REVEALED_VALUES: ReadonlySet<string> = new Set()
+const sameScope = (a: readonly unknown[], b: readonly unknown[]) =>
+  a.length === b.length && a.every((value, index) => value === b[index])
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
 const AUTO_RENDER_LIMIT = 5 * 1024 * 1024
 const RESULTS_SYMBOLS = { success: "✓", error: "✗", warning: "–" } as const
@@ -257,6 +277,14 @@ export function ResponsePane({
   const [hoveringRawBody, setHoveringRawBody] = useState(false)
   const [settledQuery, setSettledQuery] = useState("")
   const [showLargeBody, setShowLargeBody] = useState(false)
+  // Positions (HiddenValue.key) of large values the reader expanded in place.
+  const revealRestore = useRef<{ index: number; scrollY: number } | null>(null)
+  // The set applies only to the response view it was made in, so a new
+  // response or filter starts collapsed on its first render.
+  const [revealed, setRevealed] = useState<{
+    scope: readonly unknown[]
+    keys: ReadonlySet<string>
+  }>({ scope: [], keys: new Set() })
   const isDone = state.status === "done"
   const isBinary = isDone && state.response.bodyKind === "binary"
   const binaryIdentity = useRef({ response: null as Response | null, key: 0 })
@@ -398,7 +426,12 @@ export function ResponsePane({
         const idx = ids.indexOf(prev)
         return ids[(Math.max(0, idx) + 1) % ids.length]!
       })
-    } else if (key.name === "v" && activeTab === "body") {
+    } else if (
+      key.name === "v" &&
+      !key.ctrl &&
+      !key.meta &&
+      activeTab === "body"
+    ) {
       setShowLargeBody(true)
     } else if (
       activeTab === "timeline" ||
@@ -453,6 +486,27 @@ export function ResponsePane({
     } else if (activeTab === "body" && bodyView === "visual") {
       return
     } else if (activeTab === "body" && bodyEditorRef.current) {
+      if (key.name === "return" && !key.ctrl && !key.meta && !key.shift) {
+        const target = largeValueRef.current()
+        if (target && "key" in target) {
+          key.preventDefault()
+          // The value keeps its position among the values; an equal value
+          // earlier in the text may expand too, so its new start is read later.
+          revealRestore.current = {
+            index: shownBodyRef.current.values.indexOf(target),
+            scrollY: bodyEditorRef.current.scrollY,
+          }
+          setRevealed((previous) => {
+            const scope = revealScopeRef.current
+            const next = new Set(
+              sameScope(previous.scope, scope) ? previous.keys : [],
+            )
+            if (!next.delete(target.key)) next.add(target.key)
+            return { scope, keys: next }
+          })
+        }
+        return
+      }
       if (key.shift && bodyEditorRef.current.handleKeyPress(key)) {
         key.preventDefault()
         key.stopPropagation()
@@ -621,16 +675,49 @@ export function ResponsePane({
   const eventStream =
     isDone &&
     responseContentType(state.response.headers) === "text/event-stream"
+  const ndjson = isDone && isNdjsonResponse(state.response.headers)
+  const bodyRendered =
+    isDone && (bodySize <= AUTO_RENDER_LIMIT || showLargeBody)
+
+  // A cut-off body's last line is partial, not invalid.
+  const ndjsonFinal =
+    isDone &&
+    !liveResponse &&
+    !state.response.bodyTruncated &&
+    !(state.status === "done" && state.cancelled)
+  // NDJSON parses incrementally: a live flush only parses its new lines.
+  const ndjsonViewRef = useRef<ReturnType<typeof createNdjsonView> | null>(null)
+  const ndjsonView = useMemo(() => {
+    if (!ndjson || !bodyRendered || activeTab !== "body" || !visible)
+      return null
+    ndjsonViewRef.current ??= createNdjsonView()
+    return ndjsonViewRef.current.update(state.response.body, ndjsonFinal)
+  }, [
+    ndjson,
+    bodyRendered,
+    activeTab,
+    visible,
+    ndjsonFinal,
+    isDone ? state.response.body : null,
+  ])
+  const invalidNdjson = useMemo(
+    () => ndjsonView?.items.filter((item) => "invalid" in item) ?? [],
+    [ndjsonView],
+  )
 
   const formattedBody = useMemo(() => {
     if (state.status !== "done") return ""
     if (bodySize > AUTO_RENDER_LIMIT) {
       return showLargeBody ? state.response.body : ""
     }
-    // Partial bodies are shown as received; formatting runs once the stream settles.
-    return liveResponse ? state.response.body : formatBody(state.response)
+    // Partial bodies are shown as received; formatting runs once the stream
+    // settles. NDJSON keeps one value per line.
+    return liveResponse || ndjson
+      ? state.response.body
+      : formatBody(state.response)
   }, [
     liveResponse !== undefined,
+    ndjson,
     state.status,
     state.status === "done" ? state.response.body : null,
     bodySize,
@@ -639,8 +726,31 @@ export function ResponsePane({
 
   const parsedResponseBody = useMemo(() => {
     if (!isDone || !queryVisible || bodyView !== "source") return null
+    // JSONPath sees NDJSON as an array of its valid values, with plain
+    // numbers like any other parsed body. A body over the render guard is
+    // parsed here, so filtering does not require rendering it.
+    if (ndjson)
+      return {
+        kind: "success" as const,
+        value: JSON.parse(
+          JSON.stringify(
+            (
+              ndjsonView?.items ??
+              parseNdjsonBody(state.response.body, !ndjsonFinal)
+            ).flatMap((item) => ("invalid" in item ? [] : [item.value])),
+          ),
+        ) as unknown,
+      }
     return parseResponseBody(state.response.body)
-  }, [isDone, queryVisible, bodyView, isDone ? state.response.body : null])
+  }, [
+    isDone,
+    queryVisible,
+    bodyView,
+    ndjson,
+    ndjsonView,
+    ndjsonFinal,
+    isDone ? state.response.body : null,
+  ])
 
   const visualCache = useRef<{
     body: string
@@ -653,9 +763,10 @@ export function ResponsePane({
       bodyView !== "visual" ||
       activeTab !== "body" ||
       !visible ||
-      (bodySize > AUTO_RENDER_LIMIT && !showLargeBody)
+      !bodyRendered
     )
       return null
+    if (ndjsonView) return ndjsonView.visual
     const body = state.response.body
     const events = state.response.events
     if (
@@ -675,8 +786,8 @@ export function ResponsePane({
     bodyView,
     activeTab,
     visible,
-    bodySize,
-    showLargeBody,
+    bodyRendered,
+    ndjsonView,
     eventStream,
     isDone ? state.response.body : null,
     isDone ? state.response.events : null,
@@ -690,12 +801,95 @@ export function ResponsePane({
 
   const displayedBody =
     queryResult?.kind === "success" ? queryResult.body : formattedBody
+  // A filter result under the render guard is shown even when the body is not.
+  const overRenderLimit =
+    isDone &&
+    !showLargeBody &&
+    bodySize > AUTO_RENDER_LIMIT &&
+    !(
+      queryResult?.kind === "success" &&
+      Buffer.byteLength(queryResult.body) <= AUTO_RENDER_LIMIT
+    )
   const displayedBodyFiletype =
     queryResult?.kind === "success"
       ? "json"
       : isDone
         ? bodyFiletype(state.response.headers)
         : "json"
+  // Placeholders apply only to JSON text, so a quote pair in other text never hides it.
+  const responseMime = isDone
+    ? parsedResponseContentType(state.response.headers)
+    : undefined
+  const jsonText =
+    queryResult?.kind === "success" ||
+    (displayedBodyFiletype === "json" &&
+      (responseMime
+        ? /[/+](?:x-)?(?:nd)?json$/.test(responseMime)
+        : /^\s*[[{]/.test(displayedBody)))
+  const revealScope = [responseKey, state.status, bodyIdentity, settledQuery]
+  const revealScopeRef = useRef(revealScope)
+  revealScopeRef.current = revealScope
+  const inRevealScope = sameScope(revealed.scope, revealScope)
+  // Leaving the scope forgets it, so a later response never reopens values.
+  if (!inRevealScope && revealed.keys.size)
+    setRevealed({ scope: revealScope, keys: NO_REVEALED_VALUES })
+  const revealedValues = inRevealScope ? revealed.keys : NO_REVEALED_VALUES
+  const shownBody = useMemo(
+    () =>
+      jsonText
+        ? hideLargeJsonStrings(displayedBody, revealedValues)
+        : { text: displayedBody, values: [] },
+    [jsonText, displayedBody, revealedValues],
+  )
+  const shownBodyRef = useRef(shownBody)
+  shownBodyRef.current = shownBody
+  // Copied selections hold the original values, not their placeholders.
+  useEffect(() => {
+    if (!bodyEditor) return
+    const values = shownBody.values
+    bodyEditor.selectedTextTransform = values.length
+      ? (text, start) => restoreHiddenValues(values, text, start)
+      : undefined
+  }, [bodyEditor, shownBody])
+  // Expanding or hiding a value replaces the editor text, which resets its
+  // cursor and scroll; put the reader back on the value's line.
+  useLayoutEffect(() => {
+    const restore = revealRestore.current
+    const editor = bodyEditorRef.current
+    revealRestore.current = null
+    const value = restore && shownBody.values[restore.index]
+    if (!restore || !editor || !value) return
+    editor.cursorOffset = editor.editBuffer.stringIndexToCellOffset(value.start)
+    editor.scrollTo(restore.scrollY)
+  }, [shownBody])
+  // Visual parses any JSON body, so its placeholders are counted from its rows.
+  const visualLargeValues = useMemo(() => {
+    if (visualBody?.kind !== "success") return []
+    const found: { large: LargeValue }[] = []
+    const pending = [visualBody.root]
+    while (pending.length) {
+      const node = pending.pop()!
+      if (node.large) found.push({ large: node.large })
+      for (const child of node.children) pending.push(child)
+    }
+    return found
+  }, [visualBody])
+  // The large value under the Source cursor or on the selected Visual row.
+  const largeValueAtCursor = () => {
+    if (activeTab !== "body") return undefined
+    if (bodyView === "visual")
+      return visualSearchRef.current?.selected?.()?.large
+    const editor = bodyEditorRef.current
+    return editor
+      ? hiddenValueAt(
+          shownBody.text,
+          shownBody.values,
+          editor.sourceCursorIndex,
+        )
+      : undefined
+  }
+  const largeValueRef = useRef(largeValueAtCursor)
+  largeValueRef.current = largeValueAtCursor
 
   // Live flushes and the final body after a stream keep the reader's scroll position.
   const streamedRef = useRef(false)
@@ -770,6 +964,10 @@ export function ResponsePane({
         return true
       },
       canToggleView: () => isDone && !isBinary && activeTab === "body",
+      largeValue: () => {
+        const target = largeValueRef.current()
+        return target && "key" in target ? target.large : target
+      },
       toggleView: () => {
         if (!isBinary) setBodyView(bodyView === "source" ? "visual" : "source")
       },
@@ -797,9 +995,24 @@ export function ResponsePane({
   const truncationNotice =
     isDone && state.response.receivedBytes !== undefined ? (
       <text fg={theme.warning}>
-        {`Stopped retaining after ${retentionLimit}; received ${formatSize(state.response.receivedBytes)}.`}
+        {`Stopped retaining after ${retentionLimit}: ${formatSize(Math.max(0, state.response.receivedBytes - bodySize))} of ${formatSize(state.response.receivedBytes)} not shown. Save the whole body with \`noodle request run --output\`.`}
       </text>
     ) : null
+  const hiddenValues =
+    bodyView === "visual"
+      ? visualLargeValues
+      : shownBody.values.filter((value) => !value.revealed)
+  const largeValueNotice =
+    bodyRendered && hiddenValues.length ? (
+      <text fg={theme.warning}>
+        {`${hiddenValues.length} large value${hiddenValues.length === 1 ? "" : "s"} (${formatSize(hiddenValues.reduce((total, value) => total + value.large.size, 0))}) shown as placeholder${hiddenValues.length === 1 ? "" : "s"}. On its ${bodyView === "visual" ? "row" : "line"}, Enter expands, ${displayKey(keybinds.response_value_copy)} copies, ${displayKey(keybinds.response_value_save)} saves.`}
+      </text>
+    ) : null
+  const ndjsonNotice = invalidNdjson.length ? (
+    <text fg={theme.warning}>
+      {`${invalidNdjson.length} invalid NDJSON line${invalidNdjson.length === 1 ? "" : "s"} (first: line ${invalidNdjson[0]!.line}); the other lines still parse.${bodyView === "visual" ? "" : ` ${displayKey(keybinds.response_body_view)} shows each error in Visual.`}`}
+    </text>
+  ) : null
   const streamIndicator =
     sendState.status === "sending"
       ? sendState.stream
@@ -1033,6 +1246,8 @@ export function ResponsePane({
                 }}
               >
                 {truncationNotice}
+                {ndjsonNotice}
+                {largeValueNotice}
                 {queryVisible && bodyView === "source" && (
                   <ResponseFilter
                     inputRef={queryInputRef}
@@ -1058,7 +1273,7 @@ export function ResponsePane({
                     ) : null}
                   </ResponseFilter>
                 )}
-                {isDone && bodySize > AUTO_RENDER_LIMIT && !showLargeBody ? (
+                {overRenderLimit ? (
                   <box
                     style={{
                       flexDirection: "column",
@@ -1069,7 +1284,7 @@ export function ResponsePane({
                     <box style={{ flexDirection: "column" }}>
                       <text
                         fg={theme.warning}
-                      >{`Body is ${formatSize(bodySize)}. It was not rendered automatically.`}</text>
+                      >{`Body is ${formatSize(bodySize)}, over the ${formatSize(AUTO_RENDER_LIMIT)} render limit, so none of it is shown. Press v to render it or ${displayKey(keybinds.response_copy_body)} to copy it.`}</text>
                       <box
                         onMouseDown={(event) => {
                           if (event.button !== MouseButton.LEFT) return
@@ -1094,7 +1309,7 @@ export function ResponsePane({
                     key={responseKey}
                     parsed={visualBody}
                     resetKey={
-                      eventStream || bodyIdentity === "\u0000live"
+                      eventStream || ndjson || bodyIdentity === "\u0000live"
                         ? bodyIdentity
                         : undefined
                     }
@@ -1170,7 +1385,7 @@ export function ResponsePane({
                         ref={setBodyEditorRef}
                         filetype={displayedBodyFiletype}
                         theme={theme}
-                        value={displayedBody}
+                        value={shownBody.text}
                         readOnly
                         foldable
                         onFoldsChange={syncFoldSigns}
@@ -1316,6 +1531,23 @@ export function ResponsePane({
                 disabled={!fileActions.savedPath}
                 onAction={() => fileActions.open()}
               />
+              {fileActions.copyBase64 ? (
+                <ActionButton
+                  label="Copy base64"
+                  shortcut={displayKey(keybinds.response_copy_body)}
+                  mutedLabel
+                  disabled={base64CopyError(sendState) !== undefined}
+                  onAction={() => fileActions.copyBase64?.()}
+                />
+              ) : null}
+              {fileActions.copyMetadata ? (
+                <ActionButton
+                  label="Copy metadata"
+                  shortcut={displayKey(keybinds.response_copy_metadata)}
+                  mutedLabel
+                  onAction={() => fileActions.copyMetadata?.()}
+                />
+              ) : null}
             </box>
             {fileActions.savedPath ? (
               <text fg={theme.textMuted} wrapMode="word">

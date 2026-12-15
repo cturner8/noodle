@@ -164,7 +164,7 @@ export function getHelpSections(keybinds: Keybinds): HelpSection[] {
         },
         {
           key: displayKey(keybinds.response_copy_body),
-          description: "Copy response body",
+          description: "Copy response body (base64 for binary up to 1 MB)",
         },
         {
           key: displayKey(keybinds.response_query),
@@ -187,6 +187,22 @@ export function getHelpSections(keybinds: Keybinds): HelpSection[] {
           key: displayKey(keybinds.response_open_file),
           description:
             "Open saved binary response in default app (focused Body tab)",
+        },
+        {
+          key: displayKey(keybinds.response_copy_metadata),
+          description: "Copy binary response metadata (focused Body tab)",
+        },
+        {
+          key: "Enter",
+          description: "Expand the large value placeholder at the cursor",
+        },
+        {
+          key: displayKey(keybinds.response_value_copy),
+          description: "Copy the large value at the cursor",
+        },
+        {
+          key: displayKey(keybinds.response_value_save),
+          description: "Save the large value at the cursor to a file",
         },
       ],
     },
