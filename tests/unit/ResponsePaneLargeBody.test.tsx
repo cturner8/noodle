@@ -345,6 +345,9 @@ describe("ResponsePane NDJSON", () => {
     await waitForHookState(render, () =>
       render.captureCharFrame().includes("1 match"),
     )
+    // The small result is shown in place of the render-guard notice.
+    await render.renderOnce()
+    expect(render.captureCharFrame()).not.toContain("none of it is shown")
     cleanup()
   })
 

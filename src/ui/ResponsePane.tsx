@@ -801,6 +801,15 @@ export function ResponsePane({
 
   const displayedBody =
     queryResult?.kind === "success" ? queryResult.body : formattedBody
+  // A filter result under the render guard is shown even when the body is not.
+  const overRenderLimit =
+    isDone &&
+    !showLargeBody &&
+    bodySize > AUTO_RENDER_LIMIT &&
+    !(
+      queryResult?.kind === "success" &&
+      Buffer.byteLength(queryResult.body) <= AUTO_RENDER_LIMIT
+    )
   const displayedBodyFiletype =
     queryResult?.kind === "success"
       ? "json"
@@ -1264,7 +1273,7 @@ export function ResponsePane({
                     ) : null}
                   </ResponseFilter>
                 )}
-                {isDone && bodySize > AUTO_RENDER_LIMIT && !showLargeBody ? (
+                {overRenderLimit ? (
                   <box
                     style={{
                       flexDirection: "column",
