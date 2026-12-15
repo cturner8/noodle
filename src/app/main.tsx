@@ -199,18 +199,19 @@ export async function bootstrap(options: BootstrapOptions): Promise<void> {
     shuttingDown = true
     void flushCookieJarsForShutdown().finally(() => renderer.destroy())
   }
-  for (const signal of [
-    "SIGINT",
-    "SIGTERM",
-    "SIGQUIT",
-    "SIGABRT",
-    "SIGHUP",
-    "SIGPIPE",
-    "SIGBREAK",
-    "SIGBUS",
-  ] as const) {
-    if (signal in constants.signals) process.once(signal, shutdown)
-  }
+  const signals = (
+    [
+      "SIGINT",
+      "SIGTERM",
+      "SIGQUIT",
+      "SIGABRT",
+      "SIGHUP",
+      "SIGPIPE",
+      "SIGBREAK",
+      "SIGBUS",
+    ] as const
+  ).filter((signal) => signal in constants.signals)
+  for (const signal of signals) process.once(signal, shutdown)
 
   renderer.on("selection", (selection) => {
     const text = selection.getSelectedText()
@@ -263,5 +264,7 @@ export async function bootstrap(options: BootstrapOptions): Promise<void> {
     </KeymapProvider>,
   )
   await renderer.closed
+  // Signals stay handled until the terminal is restored.
+  for (const signal of signals) process.off(signal, shutdown)
   process.exit(process.exitCode ?? 0)
 }
