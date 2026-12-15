@@ -364,7 +364,7 @@ auth:
   token: $api_token
 ```
 
-Auth is inline on the request. `$api_token` must be defined in the active environment. Alternative: put auth in `folder.yml` and use `type: inherit` on the request.
+Auth is inline on the request. `$api_token` must be defined in the active environment. Alternative: put auth in `folder.yml` or collection `settings.yml` and omit `auth` (or use `type: inherit`) on the request.
 
 ## Inheriting auth from folder
 

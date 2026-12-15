@@ -80,17 +80,16 @@ auth:
 
 ### Broken inherited auth
 
-**Pattern**: A request uses `auth: { type: inherit }`, but none of its real
-ancestor directories defines an auth override in `folder.yml`.
+**Pattern**: A request omits `auth` or uses `auth: { type: inherit }`, but
+neither a real ancestor `folder.yml` nor collection `settings.yml` defines auth,
+or the only auth is in a root `folder.yml`.
 
 **Why it's bad**: The request resolves to no authentication. A root
-`folder.yml` cannot satisfy inheritance because the loader ignores it. This is
-especially important after importing a Postman collection that relied on
-collection-level auth.
+`folder.yml` cannot satisfy inheritance because the loader ignores it.
 
-**Fix**: With the user's intended auth configuration, move the request under a
-real shared parent folder with an override or author the auth on the root-level
-request. Keep credentials in secret environment variables.
+**Fix**: With the user's intended auth configuration, add collection
+`settings.yml` `auth`, add an override to a real shared parent folder, or author
+auth on the request. Keep credentials in secret environment variables.
 
 **Severity**: critical when the endpoint is expected to be authenticated;
 warning when intent is unknown
@@ -177,11 +176,11 @@ in the OS vault.
 
 ### Missing auth on endpoints that should be authenticated
 
-**Pattern**: No `auth` field on requests in folders where sibling requests have auth.
+**Pattern**: A request with `auth: { type: none }` in a folder or collection where sibling requests have auth.
 
-**Why it's bad**: Might be intentional (public endpoint) or might be an oversight.
+**Why it's bad**: Might be intentional (public endpoint) or might be an oversight. A request that was migrated from an older collection may carry an explicit `none` it no longer needs.
 
-**Fix**: Confirm with user. If intentional, no change. If oversight, add `auth: { type: inherit }`.
+**Fix**: Confirm with user. If intentional, no change. If oversight, remove `auth` so it inherits.
 
 **Severity**: warning
 
@@ -317,9 +316,9 @@ in the OS vault.
 **Why it's bad**: The loader ignores it. Metadata, ordering, headers, and auth in
 that file have no effect, even when requests use `type: inherit`.
 
-**Fix**: Move shared behavior into a real child folder and move affected
-requests under it, or place required headers and auth directly on root-level
-requests. Confirm ID changes before moving requests.
+**Fix**: Move collection-wide auth into `settings.yml` `auth`. Move other shared
+behavior into a real child folder and move affected requests under it, or place
+required headers directly on root-level requests. Confirm ID changes before moving requests.
 
 **Severity**: critical when ignored auth or security headers are expected;
 warning otherwise

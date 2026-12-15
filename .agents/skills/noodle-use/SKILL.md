@@ -27,7 +27,7 @@ With CSV/JSON data, the sequence runs once per row. Setup, main requests, and te
 
 ## Response files
 
-Use `noodle request run <id> --collection <dir> --output <file> --json` to download any response into a new file, preserving original transport bytes after normal HTTP decompression. Choose a user-authorized destination; existing files are never overwritten. Completed responses are saved even when HTTP or response checks fail, and the failures remain nonzero. Pre-script/transport failures create no output. Downloads contain original server data without redaction. Binary JSON results contain metadata only (`bodyKind`, `size`, `contentType`, optional `filename`, and successful `outputFile`); never expect body text, bytes, or base64. JSON body captures/assertions fail for binary responses; metadata expressions still work. Binary TUI history and Runner details retain metadata without a downloadable body. Humans use Save file (Save As, initially Downloads) and Open in default app; only PNG/JPEG/static WebP/GIF first frame have native previews, with explicit activation above 5 MiB. See [automation](workflows/automation.md) for exit and diagnostic behavior.
+Use `noodle request run <id> --collection <dir> --output <file> --json` to download any response into a new file, preserving original transport bytes after normal HTTP decompression. Choose a user-authorized destination; existing files are never overwritten. Completed responses are saved even when HTTP or response checks fail, and the failures remain nonzero. Pre-script/transport failures create no output. Downloads contain original server data without redaction. Binary JSON results contain metadata only (`bodyKind`, `size`, `contentType`, optional `filename`, and successful `outputFile`); never expect body text, bytes, or base64. JSON body captures/assertions fail for binary responses; metadata expressions still work. Binary TUI history and Runner details retain metadata without a downloadable body. Humans use Save file (Save As, initially Downloads), Open in default app, or copy the body as base64 (up to 1 MiB) and its metadata from the TUI; only PNG/JPEG/static WebP/GIF first frame have native previews, with explicit activation above 5 MiB. See [automation](workflows/automation.md) for exit and diagnostic behavior.
 
 Use `noodle request run <id> --collection <dir> --stream` to pipe a body as it arrives. Server-Sent Events (`text/event-stream`) become one redacted NDJSON object per event; other bodies are original unredacted bytes. `--stream` rejects `--json` and `--output` (exit 2), SIGINT exits 130, and a closed reader exits 141. In `--json`, SSE results add a redacted `response.events` array, and NDJSON (`application/x-ndjson`, `application/ndjson`) results add `response.items` with one parsed entry per line; invalid lines are marked `invalid: true` with their `error` and `text`. `--stream` writes NDJSON lines unchanged. See [the stream contract](workflows/automation.md#request-run-stream-contract).
 
@@ -258,7 +258,7 @@ Dotenv-style `.env` files in `<collection>/.environments/`. Variable names match
 - `folder.yml` applies only inside its folder directory. A root-level `folder.yml` is ignored by the loader.
 - Request and non-root folder `tags` are case-sensitive, non-empty trimmed strings. A request's effective tags are the union of its own tags and all ancestor folder tags. Tags cannot be removed downstream.
 - Headers merge additively: folder header only applies if child request doesn't have the same header key.
-- Auth: request with `type: inherit` uses nearest parent folder's auth override. Walk up the tree until a folder with an auth override is found.
+- Auth: omitted `auth` and `type: inherit` inherit. Noodle uses the first auth on the request, then folders from the nearest to the outermost, then collection `settings.yml` `auth`. `type: none` on a request or folder sends no auth and stops the search. See [auth inheritance](schema.md#auth-inheritance).
 - `folder.yml` format:
 ```yaml
 meta:
@@ -304,8 +304,8 @@ When creating/deleting files, only operate within the collection directory. Neve
 
 ### Authorization
 Auth types: `none`, `inherit`, `bearer`, `basic`, `ntlm`, `api_key`, `aws_sigv4`, `oauth1`, `oauth2`.
-- `none`: No auth. Omit the `auth` field entirely (don't write `{ type: none }`).
-- `inherit`: Use parent folder's auth override. Only valid when a parent folder defines auth.
+- `none`: No auth. Write `auth: { type: none }` explicitly; it also stops inheritance from folders and the collection. Omitting `auth` inherits.
+- `inherit`: Inherit folder or collection auth. Same as omitting `auth`; the serializer omits it. Not valid in collection `settings.yml`.
 - `bearer`: `{ type: bearer, token: "$TOKEN" }`
 - `basic`: `{ type: basic, user: "$USER", pass: "$PASS" }`
 - `api_key`: `{ type: api_key, key: "X-API-Key", value: "$KEY", placement: "header" }`. Placement is `"header"` or `"query"`.

@@ -4,12 +4,17 @@ All notable changes to Noodle are documented in this file.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-15
+
+Noodle 1.1.1 lets you set authentication once for a whole collection: requests and folders inherit it by default, and `type: none` stops the search. Responses now show NDJSON one value per line, replace very large JSON strings with compact placeholders you can expand, copy, or save, and copy binary bodies as base64. The first time this version opens an older collection, it rewrites the collection once so every request keeps its auth; review and commit those changes.
+
+[Read the release post.](https://noodlerest.dev/blog/noodle-1-1-1/)
+
 ### ✨ Features
 
 - Set authentication once for a whole collection in Collection Settings > Auth or `auth` in `settings.yml`. Requests and folders inherit it by default. Noodle searches the request, then folders from the nearest to the outermost, then the collection. `type: none` on a request or folder sends no auth and stops the search. Folder Auth now offers and defaults to Inherit.
 - Import and export Postman collection-level auth. Importing into an existing collection copies the source collection auth, or `none`, to the imported top-level folders and requests, so imported requests never send the destination collection's credentials. `collection inspect` does not print collection auth.
 - New requests from the TUI, `request create`, and OpenAPI, Swagger, and Insomnia imports inherit auth unless the source sets it.
-
 - Show NDJSON responses (`application/x-ndjson`, `application/ndjson`) one value per line. Press `m` for a Visual view with one row per line, updated as lines arrive. Invalid lines are marked `INVALID` with their parse error, a notice counts them, and the other lines still parse. The JSONPath filter treats the valid lines as an array.
 - `noodle request run --stream` writes NDJSON lines unchanged, and `--json` adds a parsed `items` array with one entry per line. Invalid lines appear as `{ line, invalid: true, error, text }`.
 - Replace JSON strings longer than 64 Ki characters with a compact placeholder in the Source and Visual views, such as `<base64 · 2.4MB · image/png?>` or `<string · 812.0KB>`. Noodle recognizes base64 and data URIs and guesses the type from the first decoded bytes. Press Enter on the value to expand it, `Ctrl+Alt+Y` to copy it, or `Ctrl+Alt+V` to save it (base64 is decoded). Copy body, the JSONPath filter, captures, assertions, post scripts, and tests still read the original value.
@@ -28,7 +33,7 @@ All notable changes to Noodle are documented in this file.
 
 - Update the `noodle-use` skill with collection-level auth, inheritance order, import behavior, and the one-time upgrade.
 - Document NDJSON `--stream` output and `--json` `items` in the `noodle-use` automation contract.
-- Update the `noodle-dev` skill with binary copy actions, large value placeholders, and incremental NDJSON parsing.
+- Update the `noodle-dev` skill with binary copy actions, large value placeholders, incremental NDJSON parsing, the collection auth resolver, and the one-time auth upgrade.
 
 ## [1.1.0] - 2026-12-08
 

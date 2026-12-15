@@ -134,7 +134,8 @@ Postman imports map:
 - Collection name → collection root name
 - Folder hierarchy → noodle folder structure
 - Folder auth → the matching nested `folder.yml` override
-- Request auth → inline `auth` on requests (or `inherit` if same as parent)
+- Request auth → inline `auth` on requests (omitted when it inherits)
+- Collection auth → collection `settings.yml` `auth` (new collections)
 - Compatible pre-request events → collection, folder, or request `scripts.pre`
 - Compatible request test events → request `tests`; collection/folder test events
   stay unconverted
@@ -145,13 +146,13 @@ Only `{{WORD}}` Postman variables are supported. Dynamic generators such as
 `{{$randomUUID}}` and dotted or hyphenated placeholders are rejected before
 any collection files are written.
 
-Postman collection-level auth is not preserved as an effective Noodle override.
-A request without its own auth may import as `type: inherit`, but a root
-`folder.yml` cannot satisfy that inheritance. When the source relies on
-collection auth, review the imported requests before execution and, with the
-user's intended configuration, either place them under a real shared parent
-folder with an auth override or author auth on each root-level request. Never
-copy literal credentials from the export into request YAML.
+Postman collection-level auth becomes collection `settings.yml` `auth` in a new
+collection. When importing into an existing collection, Noodle instead copies
+the source collection auth, or `type: none` when the source has none, to the
+imported top-level folders and requests that would inherit, so imported
+requests never send the destination's credentials. Review imported auth before
+execution and never copy literal credentials from the export into request YAML;
+move them into secret environment variables.
 
 Postman `ntlm`, `awsv4`, `oauth1`, and `oauth2` auth map to Noodle NTLMv2, AWS
 SigV4, OAuth 1.0a, and OAuth 2.0. Review signing methods, grant types, endpoint

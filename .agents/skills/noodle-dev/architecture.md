@@ -69,11 +69,11 @@ meta:
 headers: # Merged additively: folder header only if request doesn't have same key
   X-API-Key: $API_KEY
 auth:
-  type: bearer # Used when request auth is "inherit"
+  type: bearer # Used by descendants that omit auth or use "inherit"
   token: $TOKEN
 ```
 
-Folder overrides are resolved in `requests/mergeFolderOverrides.ts` — walks ancestor folders bottom-up. A root-level `folder.yml` is skipped by the loader and does not apply to root requests.
+Folder overrides are resolved in `requests/mergeFolderOverrides.ts` — walks ancestor folders bottom-up. Auth resolves request → nearest folder → outermost folder → collection `settings.yml` `auth`; omitted auth and `inherit` continue the search, and `none` stops it. A root-level `folder.yml` is skipped by the loader and does not apply to root requests.
 
 ### Hidden state files (`.noodle/`)
 

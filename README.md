@@ -97,7 +97,8 @@ to create a collection, send your first request, and inspect the response.
 - 🗝️ **[Environments and secrets](https://noodlerest.dev/docs/guides/using-environments/):**
   Switch between environments, reuse variables, and store secrets in the OS vault.
 - 🔐 **[Authentication](https://noodlerest.dev/docs/guides/authentication/):**
-  Use bearer tokens, basic auth, API keys, OAuth 1.0a, OAuth 2.0, NTLMv2, and AWS SigV4.
+  Use bearer tokens, basic auth, API keys, OAuth 1.0a, OAuth 2.0, NTLMv2, and AWS SigV4,
+  set once for a collection or folder and inherited by its requests.
 - 🛡️ **[Proxies and TLS](https://noodlerest.dev/docs/guides/settings/):**
   Configure proxy policies, custom certificate authorities, and mutual TLS.
 - 🧪 **[Response assertions](https://noodlerest.dev/docs/guides/automation/#put-success-criteria-beside-the-request):**

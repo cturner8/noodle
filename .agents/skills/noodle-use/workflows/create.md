@@ -119,11 +119,11 @@ Request ID = `<folder>/<hyphenated-name>`. Examples:
 
 ### Step 3: Determine auth strategy
 
-Check if the collection already has a folder with auth overrides:
-- If yes and this endpoint uses the same auth → use `auth: { type: inherit }`
-- If yes but this endpoint is unauthenticated → omit `auth` field
+Check whether collection `settings.yml` or an ancestor `folder.yml` already defines auth:
+- If yes and this endpoint uses the same auth → omit `auth` (it inherits)
+- If yes but this endpoint is unauthenticated → write `auth: { type: none }`
 - If no and this endpoint needs auth → add `auth` inline on the request
-- If many requests will share auth → suggest creating a `folder.yml` with auth override
+- If many requests will share auth → suggest collection `settings.yml` `auth` or a `folder.yml` auth override
 
 ### Step 4: Generate the YAML
 

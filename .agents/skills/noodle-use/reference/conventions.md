@@ -25,7 +25,7 @@ Avoid generic names like `get.yml` or `post.yml`; they are ambiguous when readin
 - **Group by resource** (recommended): `users/`, `posts/`, `comments/`
 - **Group by domain** (large APIs): `billing/`, `identity/`, `catalog/`
 - **Max depth 3**: `domain/resource/request.yml`. Deeper nesting is hard to navigate.
-- **Shared auth**: Put auth overrides in a specific folder's `folder.yml` or repeat auth on root-level requests. Root-level `folder.yml` is ignored.
+- **Shared auth**: Put collection-wide auth in `settings.yml` and narrower auth in a specific folder's `folder.yml`. Root-level `folder.yml` is ignored.
 
 ## Environment conventions
 
@@ -37,9 +37,9 @@ Avoid generic names like `get.yml` or `post.yml`; they are ambiguous when readin
 
 ## Auth conventions
 
-- **Prefer `inherit`**: Requests should use `type: inherit` and get auth from a parent folder. Don't repeat auth config on every request.
-- **Collection-wide auth** cannot use a root `folder.yml` because the loader ignores it. Put requests under a real shared parent folder, or repeat auth on root-level requests.
-- **Only use `type: none`** (omit auth field) for truly unauthenticated endpoints.
+- **Prefer inheritance**: Omit `auth` on requests so they inherit from a parent folder or collection `settings.yml`. Don't repeat auth config on every request.
+- **Collection-wide auth** belongs in `settings.yml` `auth`, not a root `folder.yml`, which the loader ignores.
+- **Use explicit `type: none`** for truly unauthenticated endpoints; omitting `auth` inherits credentials.
 
 ## Headers conventions
 
