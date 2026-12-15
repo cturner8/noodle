@@ -261,7 +261,14 @@ export class CodeEditorRenderable extends TextareaRenderable {
       this._foldManager.isFoldedDisplay && start
         ? this._foldManager.getSelectedSourceText(start.row, selectedText)
         : selectedText
-    const sourceStart = this.sourceIndexAt(selection.start)
+    // A selection from the end of a row starts at the newline before the next
+    // row, which for a folded summary is the end of its whole block.
+    const sourceStart =
+      this._foldManager.isFoldedDisplay && start && selectedText[0] === "\n"
+        ? this.sourceIndexAt(
+            this.editBuffer.getLineStartOffset(start.row + 1),
+          ) - 1
+        : this.sourceIndexAt(selection.start)
     return this.selectedTextTransform?.(text, sourceStart) ?? text
   }
   // The cursor as a UTF-16 index in plainText (the source, without folds).

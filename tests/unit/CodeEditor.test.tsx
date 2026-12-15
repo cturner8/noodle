@@ -390,6 +390,12 @@ body_type: json`
     )
     // The folded row copies its whole block, so the copy starts at column 0.
     expect(sourceStart).toBe(0)
+
+    // From the end of the folded row, the copy starts after its whole block.
+    const rowEnd = editor!.editBuffer.getLineStartOffset(1) - 1
+    editor!.setSelection(rowEnd, rowEnd + 5)
+    expect(editor!.getSelectedText()).toBe("\nbody")
+    expect(sourceStart).toBe(content.indexOf("\nbody_type"))
   })
 
   it("maps display-cell offsets past wide characters to string indices", async () => {
