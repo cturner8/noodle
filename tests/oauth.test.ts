@@ -19,6 +19,7 @@ import {
   runLoopbackAuthorization,
   validateLoopbackRedirect,
 } from "../src/requests/oauth2Browser"
+import { transport } from "../src/requests/httpTransport"
 import { send } from "../src/requests/send"
 import {
   setOAuth2Credential,
@@ -415,10 +416,10 @@ describe("OAuth 1 signing", () => {
   })
 
   it("does not forward an OAuth 1 PLAINTEXT form signature across a 307 redirect", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     const bodies: string[] = []
     let calls = 0
-    globalThis.fetch = (async (_url, init) => {
+    transport.fetch = (async (_url, init) => {
       calls++
       bodies.push(String(init?.body ?? ""))
       return calls === 1
@@ -427,7 +428,7 @@ describe("OAuth 1 signing", () => {
             headers: { location: "http://identity.example/final" },
           })
         : new Response("ok")
-    }) as typeof globalThis.fetch
+    }) as typeof transport.fetch
 
     try {
       await send({
@@ -453,7 +454,7 @@ describe("OAuth 1 signing", () => {
         },
       })
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
 
     expect(new URLSearchParams(bodies[0]).get("oauth_signature")).toBe(

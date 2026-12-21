@@ -12,6 +12,7 @@ import {
   resolveTlsPath,
   tlsForUrl,
 } from "../../src/tls"
+import { transport } from "../../src/requests/httpTransport"
 import { send } from "../../src/requests"
 
 function makeRequest(overrides: Partial<Request> = {}): Request {
@@ -397,9 +398,9 @@ describe("collection TLS settings", () => {
   it("re-matches client certificates after redirects", async () => {
     await writeFile(join(dir, "client.pem"), "test cert")
     await writeFile(join(dir, "key.pem"), "test key")
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     const calls: Array<{ url: string; init?: BunFetchRequestInit }> = []
-    globalThis.fetch = (async (input, init) => {
+    transport.fetch = (async (input, init) => {
       const url = String(input)
       calls.push({ url, init: init as BunFetchRequestInit })
       if (url === "https://api.example.com/start") {
@@ -409,7 +410,7 @@ describe("collection TLS settings", () => {
         })
       }
       return new Response("ok", { status: 200 })
-    }) as typeof fetch
+    }) as typeof transport.fetch
 
     try {
       const response = await send(
@@ -438,7 +439,7 @@ describe("collection TLS settings", () => {
       expect(calls[0]?.init?.tls?.cert).toBeDefined()
       expect(calls[1]?.init?.tls?.cert).toBeUndefined()
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 })
