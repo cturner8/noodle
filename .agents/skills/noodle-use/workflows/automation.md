@@ -205,15 +205,16 @@ milliseconds and all sizes are bytes. Treat every field as possibly absent.
 | --- | --- |
 | `timings.ttfbMs` | Send start to the final response headers, including OAuth token requests, redirects, and authentication exchanges. |
 | `timings.downloadMs` | Final response headers to the last body byte. The total is `response.timeMs`, which also includes local decoding. |
-| `timings.legs` | One `{ status, ttfbMs }` per exchange with the request URL, in order, such as redirects and NTLM challenges. OAuth token requests are not legs. Present only when there was more than one. |
-| `timings.dnsMs`, `timings.connectMs`, `timings.tlsMs` | Reserved; not measured yet and always absent. |
+| `timings.legs` | One `{ status, ttfbMs }` per exchange with the request URL, in order, such as redirects and NTLM challenges, plus that exchange's `dnsMs`, `connectMs`, and `tlsMs` when measured. OAuth token requests are not legs. Present only when there was more than one. |
+| `timings.dnsMs`, `timings.connectMs`, `timings.tlsMs` | Name lookup, TCP connect, and TLS handshake of the final exchange's connection. Absent, never 0, when the exchange reused a connection; `dnsMs` is absent for an IP address, `tlsMs` for HTTP, and through a proxy only `tlsMs` of an HTTPS target is kept. |
 | `transfer.wireBytes` | Body bytes as received, before decompression, without headers or chunk framing. |
 | `transfer.decodedBytes` | Body bytes after decompression, before redaction, including bytes past a retention cap. |
 | `transfer.encoding` | `Content-Encoding` of a nonempty encoded body, with known secrets redacted. |
 | `transfer.undecoded` | Literal `true` when the encoding is unknown, so the body keeps the raw bytes. |
 
 `request run --headers` prints the same data in a `Transfer:` section after the
-headers. Noodle decodes `gzip`, `deflate`, `br`, and `zstd`, and sends them in
+headers, with a `Phases:` line that shows each unmeasured phase as
+`not available`. Noodle decodes `gzip`, `deflate`, `br`, and `zstd`, and sends them in
 `Accept-Encoding` unless the request sets that header.
 
 Execution groups require `evaluated: boolean` and ordered `results` arrays. An

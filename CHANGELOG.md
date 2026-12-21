@@ -10,17 +10,20 @@ All notable changes to Noodle are documented in this file.
 - Show how much a compressed response saved. The response header, the Network tab, and timeline details show the received size, the decoded size, the encoding, and the ratio. Timeline rows add time to first byte and sizes when the pane is wide enough. Older timeline entries still load, without the new values.
 - `request run --json` and `collection run --json` add `timings` and `transfer` to each response, and `request run --headers` prints them in a `Transfer:` section.
 - Decode responses that use several content encodings at once, such as `gzip, br`.
+- Measure DNS lookup, TCP connect, and TLS handshake time for each exchange. The Network tab and timeline details show them as a waterfall with the wait and download time, `request run --headers` prints a `Phases:` line, and `--json` results fill `timings.dnsMs`, `connectMs`, and `tlsMs` for the final exchange and for each leg. A phase that did not happen on the request's own connection, such as on a reused connection or through a proxy, shows as "not available".
 
 ### 🐞 Fixes
 
 - A response with an unknown `Content-Encoding` keeps its raw bytes, and the Network tab says so. NTLM requests used to fail in this case.
 - NTLM responses keep their original `Content-Encoding` and `Content-Length` headers.
 - A gzip response followed by extra non-zero bytes now fails with a decoding error. Zero padding is still accepted.
+- Requests now go through Noodle's own HTTP/1.1 connections instead of Bun `fetch`, so the connection phases can be measured. Requests keep fetch's default headers, header names as written, proxy behavior, TLS settings, and connection reuse. Headers Noodle adds itself, such as `Accept-Encoding` or AWS signing headers, use conventional casing, and a followed redirect's connection is closed instead of being kept idle.
 
 ### 📚 Documentation
 
 - The `noodle-use` skill documents the `timings` and `transfer` fields in run results, reports, and timeline entries, and the `Transfer:` section of `request run --headers`.
 - The `noodle-dev` skill describes the shared response decoder, `Accept-Encoding`, and redaction of the encoding text.
+- The `noodle-use` skill documents the connection phase fields and the `Phases:` line; the `noodle-dev` skill describes the HTTP transport and how tests stub it.
 
 ## [1.1.1] - 2026-12-15
 
