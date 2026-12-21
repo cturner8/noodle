@@ -236,6 +236,28 @@ tests/integration/ # Integration tests
 
 ## Response bodies and downloads
 
+`sendPrepared` calls `fetch` with `decompress: false`, counts the wire bytes, and
+decodes through `src/requests/contentEncoding.ts` (gzip, deflate including raw
+deflate, br, zstd, and up to five stacked encodings). NTLM bodies use the same
+path. Bun drops its own `Accept-Encoding` in that mode, so the transport adds
+`ACCEPT_ENCODING` after signing unless the request sets the header; list only
+encodings that have a decoder. zstd uses `DecompressionStream` because `node:zlib`
+accepts cut-off zstd data silently. Cut-off or corrupt data fails the request; an
+unknown encoding keeps the raw bytes, sets `transfer.undecoded`, and adds a
+Network event. Everything after the decoder (`bodyBytes`, progress, SSE, the
+retention cap, captures, scripts, Save) sees decoded bytes.
+
+Responses carry `timings` (`ttfbMs`, `downloadMs`, and `legs` with `status` and
+`ttfbMs` when there was more than one HTTP exchange; `dnsMs`, `connectMs`, and
+`tlsMs` are typed but not measured) and `transfer` (`wireBytes`, `decodedBytes`,
+`encoding`, `undecoded`). The total stays in `timeMs`. Both are optional in
+timeline entries and CLI results, so older entries load unchanged. `encoding` is
+server text: redact it with `redactResponseTransfer()` before persistence or
+output. `src/ui/format.ts` owns the shared formatting: `responseMetricRows()` for
+`NetworkTab` and `request run --headers`, `formatTransferSize()` for the response
+header, timeline details, and timeline rows. Narrow headers drop the encoding and
+ratio, then the wire size; narrow timeline rows drop sizes, then TTFB.
+
 `sendPrepared` reads bodies with a stream reader and reports `onBodyProgress`
 (`status`, `headers`, `bytes`, `chunks`, every raw `chunk`, `truncated`, and new
 SSE `events`) after headers and for each chunk. The final `Response`, including

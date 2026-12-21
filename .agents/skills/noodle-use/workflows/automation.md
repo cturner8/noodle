@@ -198,6 +198,24 @@ Cookie `value` is masked, `expires` is a string or `null`, and the flags are boo
 The shared response type also has optional `outputFile: string` for single-request
 body downloads; collection report paths are not added to response metadata.
 
+Optional `timings` and `transfer` describe the exchange. All times are fractional
+milliseconds and all sizes are bytes. Treat every field as possibly absent.
+
+| Field | Contract |
+| --- | --- |
+| `timings.ttfbMs` | Send start to the final response headers, including redirects, authentication exchanges, and OAuth token requests. |
+| `timings.downloadMs` | Final response headers to the last body byte. The total is `response.timeMs`, which also includes local decoding. |
+| `timings.legs` | One `{ status, ttfbMs }` per HTTP exchange in order, such as redirects and NTLM challenges. Present only when there was more than one. |
+| `timings.dnsMs`, `timings.connectMs`, `timings.tlsMs` | Reserved; not measured yet and always absent. |
+| `transfer.wireBytes` | Body bytes as received, before decompression, without headers or chunk framing. |
+| `transfer.decodedBytes` | Body bytes after decompression, before redaction, including bytes past a retention cap. |
+| `transfer.encoding` | `Content-Encoding` of a nonempty encoded body, with known secrets redacted. |
+| `transfer.undecoded` | Literal `true` when the encoding is unknown, so the body keeps the raw bytes. |
+
+`request run --headers` prints the same data in a `Transfer:` section after the
+headers. Noodle decodes `gzip`, `deflate`, `br`, and `zstd`, and sends them in
+`Accept-Encoding` unless the request sets that header.
+
 Execution groups require `evaluated: boolean` and ordered `results` arrays. An
 absent group means no applicable enabled declaration; `evaluated: false` with
 empty results means applicable work was not evaluated. A partially cancelled

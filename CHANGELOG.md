@@ -4,6 +4,19 @@ All notable changes to Noodle are documented in this file.
 
 ## [Unreleased]
 
+### ✨ Features
+
+- Show response timings in the Network tab, in live responses and in timeline details: time to first byte, download, total, and the time to first byte of each redirect or authentication exchange.
+- Show how much a compressed response saved. The response header, the Network tab, and timeline details show the received size, the decoded size, the encoding, and the ratio. Timeline rows add time to first byte and sizes when the pane is wide enough. Older timeline entries still load, without the new values.
+- `request run --json` and `collection run --json` add `timings` and `transfer` to each response, and `request run --headers` prints them in a `Transfer:` section.
+- Decode responses that use several content encodings at once, such as `gzip, br`.
+
+### 🔧 Changes
+
+- A response with an unknown `Content-Encoding` keeps its raw bytes, and the Network tab says so. NTLM requests used to fail in this case.
+- NTLM responses keep their original `Content-Encoding` and `Content-Length` headers.
+- A gzip response followed by extra non-zero bytes now fails with a decoding error. Zero padding is still accepted.
+
 ## [1.1.1] - 2026-12-15
 
 Noodle 1.1.1 lets you set authentication once for a whole collection: requests and folders inherit it by default, and `type: none` stops the search. Responses now show NDJSON one value per line, replace very large JSON strings with compact placeholders you can expand, copy, or save, and copy binary bodies as base64. The first time this version opens an older collection, it rewrites the collection once so every request keeps its auth; review and commit those changes.
