@@ -1,7 +1,8 @@
-import type { NetworkEvent } from "../schema"
+import type { NetworkEvent, Response } from "../schema"
 import type { ScrollBoxRenderable } from "@opentui/core"
 import type { RefObject } from "react"
 import { useTheme } from "./theme"
+import { responseMetricRows } from "./format"
 
 function eventColor(event: NetworkEvent, theme: ReturnType<typeof useTheme>) {
   if (event.type === "error") return theme.error
@@ -15,16 +16,19 @@ function eventColor(event: NetworkEvent, theme: ReturnType<typeof useTheme>) {
 
 export function NetworkTab({
   events,
+  response,
   emptyMessage = "Send a request to see network activity.",
   height,
   scrollRef,
 }: {
   events?: NetworkEvent[]
+  response?: Pick<Response, "timeMs" | "timings" | "transfer">
   emptyMessage?: string
   height?: number
   scrollRef?: RefObject<ScrollBoxRenderable | null>
 }) {
   const theme = useTheme()
+  const metrics = response ? responseMetricRows(response) : []
   const rows = events?.map((event, index) => (
     <box key={index} style={{ flexDirection: "row", gap: 1 }}>
       <text fg={theme.textMuted} style={{ width: 7 }}>
@@ -63,6 +67,18 @@ export function NetworkTab({
             flexBasis: 0,
           }}
         >
+          {metrics.length ? (
+            <box style={{ flexDirection: "column", marginBottom: 1 }}>
+              {metrics.map(({ label, value }) => (
+                <box key={label} style={{ flexDirection: "row", gap: 1 }}>
+                  <text fg={theme.textMuted} style={{ width: 7 }}>
+                    {label}
+                  </text>
+                  <text fg={theme.text}>{value}</text>
+                </box>
+              ))}
+            </box>
+          ) : null}
           {rows}
         </scrollbox>
       )}

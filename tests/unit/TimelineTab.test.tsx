@@ -31,6 +31,7 @@ async function renderTimeline(
   entries: TimelineEntry[],
   focused: boolean,
   onOpenEntry: (entry: TimelineEntry) => void,
+  width = 80,
 ) {
   const { keymap, cleanup } = setupKeymap()
   ;(
@@ -47,7 +48,7 @@ async function renderTimeline(
         />
       </ThemeProvider>
     </KeymapProvider>,
-    { width: 80, height: 20 },
+    { width, height: 20 },
   )
   await act(async () => {
     await render.renderOnce()
@@ -78,6 +79,52 @@ describe("TimelineTab", () => {
     await renderOnce()
     expect(captureCharFrame()).toContain("No timeline entries yet")
     cleanup()
+  })
+
+  it("fits TTFB and sizes to the row width", async () => {
+    const response = {
+      status: 200,
+      statusText: "OK",
+      headers: {},
+      timeMs: 130,
+      size: 4300,
+    }
+    const current = {
+      ...makeEntry("1"),
+      response: {
+        ...response,
+        timings: { ttfbMs: 85, downloadMs: 40 },
+        transfer: { wireBytes: 1126, decodedBytes: 4300, encoding: "gzip" },
+      },
+    }
+    const older = { ...makeEntry("2"), response }
+    const failed = {
+      ...makeEntry("3"),
+      error: { message: "requests.send: fetch failed" },
+    }
+    const rows = async (width: number) => {
+      const { captureCharFrame, cleanup } = await renderTimeline(
+        [current, older, failed],
+        true,
+        () => {},
+        width,
+      )
+      const lines = captureCharFrame().split("\n")
+      cleanup()
+      return lines
+    }
+    const wide = await rows(120)
+    expect(wide[0]).toContain("TTFB 85ms · 1.1KB→4.2KB · 130ms")
+    expect(wide[1]).toContain("4.2KB · 130ms")
+    expect(wide[1]).not.toMatch(/TTFB|→/)
+    expect(wide[2]).toContain("ERR")
+    expect(wide[2]).not.toMatch(/TTFB|KB/)
+    const medium = await rows(80)
+    expect(medium[0]).toContain("TTFB 85ms · 130ms")
+    expect(medium[0]).not.toContain("KB")
+    const narrow = await rows(60)
+    expect(narrow[0]).toContain("130ms")
+    expect(narrow[0]).not.toMatch(/TTFB|KB/)
   })
 
   it("shows assertion status in timeline rows", async () => {

@@ -6,6 +6,7 @@ import { statusColor } from "../format"
 import {
   entryMethod,
   entryIsError,
+  entryMetrics,
   entryAssertionStatus,
   entryStatus,
   entryTiming,
@@ -15,6 +16,9 @@ import {
   formatRequestUrl,
 } from "./formatTimeline"
 import { methodColor } from "../formatRequest"
+
+// Rows show TTFB and sizes only while the URL keeps this many columns.
+const METRICS_URL_WIDTH = 40
 
 export function TimelineEntry({
   id,
@@ -43,15 +47,21 @@ export function TimelineEntry({
   const urlStr = formatRequestUrl(entry)
   const timingStr = hasError ? "ERR" : entryTiming(entry)
   const reltimeStr = relativeTime(entry.timestamp)
-  const rightStr = timingStr + " " + reltimeStr
 
   const ROW_PADDING = 2
   // icon (2) + method box (6) + status box (4) = 12
-  const FIXED_ELEMENTS = 12 + (assertionStatus ? 2 : 0) + rightStr.length
+  const FIXED_ELEMENTS = 12 + (assertionStatus ? 2 : 0)
+  const baseStr = timingStr + " " + reltimeStr
+  const urlSpace =
+    containerWidth - ROW_PADDING - FIXED_ELEMENTS - baseStr.length
+  const metrics =
+    entryMetrics(entry).find(
+      (text) =>
+        urlSpace - text.length >= Math.min(urlStr.length, METRICS_URL_WIDTH),
+    ) ?? ""
+  const rightStr = metrics + baseStr
   const urlMaxLength =
-    containerWidth > 0
-      ? Math.max(10, containerWidth - ROW_PADDING - FIXED_ELEMENTS)
-      : 999
+    containerWidth > 0 ? Math.max(10, urlSpace - metrics.length) : 999
 
   return (
     <box

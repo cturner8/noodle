@@ -1,5 +1,6 @@
 import type { TimelineEntry, Method } from "../../schema"
 import { REDACTED } from "../../secrets/redact"
+import { formatTransferSize } from "../format"
 
 export function relativeTime(ts: number): string {
   const diff = Date.now() - ts
@@ -38,6 +39,16 @@ export function entryAssertionStatus(
   return entry.assertions.results.every((result) => result.passed)
     ? "passed"
     : "failed"
+}
+
+// Extra row text, from the most to the least detailed.
+export function entryMetrics(entry: TimelineEntry): string[] {
+  if (!entry.response || entryIsError(entry)) return []
+  const { size, timings, transfer } = entry.response
+  const sizes = `${formatTransferSize(size, transfer)} · `
+  if (!timings) return [sizes]
+  const ttfb = `TTFB ${Math.round(timings.ttfbMs)}ms · `
+  return [ttfb + sizes, ttfb]
 }
 
 export function entrySize(entry: TimelineEntry): number | null {

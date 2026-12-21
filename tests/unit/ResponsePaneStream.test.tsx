@@ -39,7 +39,7 @@ async function frame(
   state: SendState,
   bodyView: "source" | "visual" = "source",
   width = 100,
-  initialTab?: "cookies",
+  initialTab?: "cookies" | "network",
 ) {
   const { keymap, cleanup } = createTestKeymap()
   keymap.setData("app.overlay", "none")
@@ -232,6 +232,47 @@ describe("ResponsePane streaming", () => {
         }),
       }),
     ).toMatch(/error[\s\S]*connection reset/)
+  })
+
+  const compressed: SendState = {
+    status: "done",
+    response: {
+      status: 200,
+      statusText: "OK",
+      headers: { "content-type": "text/plain", "content-encoding": "gzip" },
+      body: "x".repeat(4300),
+      timeMs: 130,
+      timings: {
+        ttfbMs: 85,
+        downloadMs: 40,
+        legs: [
+          { status: 302, ttfbMs: 12 },
+          { status: 200, ttfbMs: 73 },
+        ],
+      },
+      transfer: { wireBytes: 1126, decodedBytes: 4300, encoding: "gzip" },
+      network: [{ timeMs: 1, type: "request", message: "GET example.com" }],
+    },
+  }
+
+  it("shows compression in the header and drops it on narrow panes", async () => {
+    const header = async (width: number) =>
+      (await frame(compressed, "source", width)).split("\n")[0]!
+    expect(await header(100)).toContain("gzip 3.8:1 · 1.1KB→4.2KB in 130ms")
+    const medium = await header(50)
+    expect(medium).toContain("1.1KB→4.2KB in 130ms")
+    expect(medium).not.toContain("gzip")
+    const narrow = await header(38)
+    expect(narrow).toContain("4.2KB in 130ms")
+    expect(narrow).not.toContain("→")
+  })
+
+  it("summarizes timings and sizes in the Network tab", async () => {
+    const text = await frame(compressed, "source", 100, "network")
+    expect(text).toContain("TTFB 85ms · Download 40ms · Total 130ms")
+    expect(text).toContain("302 12ms → 200 73ms")
+    expect(text).toContain("Wire 1.1KB · Decoded 4.2KB · gzip 3.8:1")
+    expect(text).toContain("GET example.com")
   })
 
   it("drops lower-priority header badges on narrow panes", async () => {
