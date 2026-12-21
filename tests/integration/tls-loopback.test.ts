@@ -224,7 +224,8 @@ describe("connection phases", () => {
         if (new URL(req.url).pathname === "/redirect")
           return new Response("moved", {
             status: 302,
-            headers: { location: "/final" },
+            // Closing makes the next leg's new connection deterministic.
+            headers: { location: "/final", connection: "close" },
           })
         return new Response("plain")
       },
@@ -356,9 +357,12 @@ describe("connection phases", () => {
   })
 
   it("sends plain HTTP through a proxy in absolute form without phases", async () => {
-    const response = await send(request("http://example.invalid/forward?q=1"), {
-      proxyPolicy: proxyPolicy(`http://ada:pw@127.0.0.1:${proxy.port}`),
-    })
+    const response = await send(
+      request("http://example.invalid/forward?q=1#client-only"),
+      {
+        proxyPolicy: proxyPolicy(`http://ada:pw@127.0.0.1:${proxy.port}`),
+      },
+    )
     expect(response.body).toBe("forwarded")
     const head = proxy.heads.at(-1)!
     expect(head).toStartWith("GET http://example.invalid/forward?q=1 HTTP/1.1")

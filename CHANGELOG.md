@@ -23,7 +23,8 @@ All notable changes to Noodle are documented in this file.
 
 - The `noodle-use` skill documents the `timings` and `transfer` fields in run results, reports, and timeline entries, and the `Transfer:` section of `request run --headers`.
 - The `noodle-dev` skill describes the shared response decoder, `Accept-Encoding`, and redaction of the encoding text.
-- The `noodle-use` skill documents the connection phase fields and the `Phases:` line; the `noodle-dev` skill describes the HTTP transport and how tests stub it.
+- The `noodle-use` skill documents the connection phase fields and the `Phases:` line of `request run --headers`.
+- The `noodle-dev` skill describes the HTTP transport and how tests stub it.
 
 ## [1.1.1] - 2026-12-15
 

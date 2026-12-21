@@ -55,7 +55,8 @@ beforeEach(async () => {
       if (path === "/redirect")
         return new Response(null, {
           status: 302,
-          headers: { Location: "/gzip" },
+          // Closing makes the next leg's new connection deterministic.
+          headers: { Location: "/gzip", Connection: "close" },
         })
       if (path === "/gzip")
         return new Response(Bun.gzipSync(compressible), {

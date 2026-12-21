@@ -23,14 +23,17 @@ export function setConnectionPhases(
   responsePhases.set(response, phases)
 }
 
+// A proxy or server that never ends its head must not grow memory without bound.
+const MAX_HEAD_BYTES = 64 * 1024
+
 export async function readResponseHead(reader: SocketReader): Promise<{
   status: number
   statusText: string
   headers: Headers
 }> {
-  const raw = (await reader.readThrough(Buffer.from("\r\n\r\n"))).toString(
-    "latin1",
-  )
+  const raw = (
+    await reader.readThrough(Buffer.from("\r\n\r\n"), MAX_HEAD_BYTES)
+  ).toString("latin1")
   const lines = raw.slice(0, -4).split("\r\n")
   const status = lines.shift()?.match(/^HTTP\/1\.[01] (\d{3})(?: (.*))?$/)
   if (!status) throw new Error("invalid HTTP response status line")
@@ -97,8 +100,7 @@ async function openTunnel(
   tls: ConnectionOptions,
   signal: AbortSignal | null | undefined,
 ): Promise<OpenedSocket> {
-  const proxySocket = await openProxySocket(proxy, signal)
-  const proxyReader = new SocketReader(proxySocket)
+  // Build the request first: a malformed credential escape throws before any socket opens.
   const targetPort =
     target.port || (target.protocol === "https:" ? "443" : "80")
   const authority = `${target.hostname}:${targetPort}`
@@ -110,6 +112,8 @@ async function openTunnel(
       `Proxy-Authorization: Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`,
     )
   }
+  const proxySocket = await openProxySocket(proxy, signal)
+  const proxyReader = new SocketReader(proxySocket)
   try {
     await write(proxySocket, Buffer.from(`${headers.join("\r\n")}\r\n\r\n`))
     const response = await readResponseHead(proxyReader)
@@ -245,7 +249,11 @@ export function write(socket: Duplex, data: Buffer): Promise<void> {
 }
 
 export class SocketReader {
-  private buffer = Buffer.alloc(0)
+  private buffer: Buffer = Buffer.alloc(0)
+  // Received chunks are joined once per read, not once per chunk, so long
+  // bodies stay linear.
+  private pending: Buffer[] = []
+  private pendingBytes = 0
   private ended = false
   private error: Error | undefined
   private wake: (() => void) | undefined
@@ -256,38 +264,56 @@ export class SocketReader {
     socket.once("error", this.onError)
   }
 
-  async readThrough(delimiter: Buffer): Promise<Buffer> {
+  async readThrough(delimiter: Buffer, limit = Infinity): Promise<Buffer> {
+    let searched = 0
     while (true) {
-      const offset = this.buffer.indexOf(delimiter)
+      const buffer = this.joined()
+      const offset = buffer.indexOf(
+        delimiter,
+        Math.max(0, searched - delimiter.length + 1),
+      )
       if (offset >= 0) return this.take(offset + delimiter.length)
+      if (buffer.length > limit) throw new Error("HTTP response head too large")
+      searched = buffer.length
       await this.more()
     }
   }
 
   async readExact(length: number): Promise<Buffer> {
-    while (this.buffer.length < length) await this.more()
+    while (this.buffer.length + this.pendingBytes < length) await this.more()
     return this.take(length)
   }
 
   async readToEnd(): Promise<Buffer> {
     while (!this.ended && !this.error) await this.more()
     if (this.error) throw this.error
-    return this.take(this.buffer.length)
+    return this.take(this.buffer.length + this.pendingBytes)
   }
 
   release(): void {
     this.socket.off("data", this.onData)
     this.socket.off("end", this.onEnd)
     this.socket.off("error", this.onError)
-    if (this.buffer.length > 0 && "unshift" in this.socket) {
-      ;(this.socket as Socket).unshift(this.buffer)
+    const rest = this.joined()
+    if (rest.length > 0 && "unshift" in this.socket) {
+      ;(this.socket as Socket).unshift(rest)
     }
     this.buffer = Buffer.alloc(0)
   }
 
+  private joined(): Buffer {
+    if (this.pending.length > 0) {
+      this.buffer = Buffer.concat([this.buffer, ...this.pending])
+      this.pending = []
+      this.pendingBytes = 0
+    }
+    return this.buffer
+  }
+
   private take(length: number): Buffer {
-    const value = this.buffer.subarray(0, length)
-    this.buffer = this.buffer.subarray(length)
+    const buffer = this.joined()
+    const value = buffer.subarray(0, length)
+    this.buffer = buffer.subarray(length)
     return value
   }
 
@@ -301,7 +327,8 @@ export class SocketReader {
   }
 
   private onData = (chunk: Buffer) => {
-    this.buffer = Buffer.concat([this.buffer, Buffer.from(chunk)])
+    this.pending.push(Buffer.from(chunk))
+    this.pendingBytes += chunk.length
     this.resume()
   }
 

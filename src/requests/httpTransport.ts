@@ -40,7 +40,9 @@ const NULL_BODY_STATUS = new Set([101, 103, 204, 205, 304])
 const socketPhases = new WeakMap<object, ConnectionPhases>()
 // One keep-alive pool per origin, proxy and TLS configuration, so a socket that
 // presented a client certificate or proxy credentials serves only that setup.
+// Least recently used first; bounded so old key material does not pile up.
 const agents = new Map<string, Agent>()
+const MAX_AGENTS = 64
 
 export async function httpFetch(
   input: string,
@@ -71,6 +73,8 @@ export async function httpFetch(
     target.username = ""
     target.password = ""
   }
+  // The fragment stays on the client, as with fetch().
+  target.hash = ""
   let body: Buffer | Blob | undefined
   if (init.body != null) {
     const encoded = new Response(init.body)
@@ -91,7 +95,7 @@ export async function httpFetch(
   if (!headers.has("host")) headers.set("host", target.host)
   if (!headers.has("user-agent")) headers.set("user-agent", navigator.userAgent)
   if (!headers.has("accept")) headers.set("accept", "*/*")
-  headers.set("connection", "keep-alive")
+  if (!headers.has("connection")) headers.set("connection", "keep-alive")
 
   const proxy = typeof init.proxy === "string" ? new URL(init.proxy) : undefined
   const secure = target.protocol === "https:"
@@ -129,6 +133,8 @@ export async function httpFetch(
     ...(signal && { noodleSignal: signal }),
   }
 
+  // Preparation awaited above; a pooled socket would skip the connect-time check.
+  signal?.throwIfAborted()
   return new Promise((resolve, reject) => {
     let phases: ConnectionPhases = {}
     let response: IncomingMessage | undefined
@@ -186,7 +192,11 @@ export async function httpFetch(
 function agentFor(key: unknown[], secure: boolean, open: Open): Agent {
   const id = createHash("sha256").update(JSON.stringify(key)).digest("hex")
   let agent = agents.get(id)
-  if (agent) return agent
+  if (agent) {
+    agents.delete(id)
+    agents.set(id, agent)
+    return agent
+  }
   agent = secure
     ? new HttpsAgent({ keepAlive: true })
     : new Agent({ keepAlive: true })
@@ -215,6 +225,13 @@ function agentFor(key: unknown[], secure: boolean, open: Open): Agent {
     },
   })
   agents.set(id, agent)
+  if (agents.size > MAX_AGENTS) {
+    const [oldestId, oldest] = agents.entries().next().value!
+    agents.delete(oldestId)
+    // Requests in flight finish on their sockets; idle ones close now.
+    for (const sockets of Object.values(oldest.freeSockets))
+      for (const socket of sockets ?? []) socket.destroy()
+  }
   return agent
 }
 

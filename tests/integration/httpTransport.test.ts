@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test"
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises"
-import { createServer, type AddressInfo } from "node:net"
+import { connect, createServer, type AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Request } from "../../src/schema"
 import { send } from "../../src/requests"
+import { httpFetch } from "../../src/requests/httpTransport"
 
 // Echoes what reached the server, so the tests see the request on the wire.
 let server: ReturnType<typeof Bun.serve>
@@ -101,7 +102,10 @@ describe("HTTP transport", () => {
         request({
           method: "GET",
           url: `http://127.0.0.1:${port}/`,
-          headers: { "X-API-key": { value: "k", enabled: true } },
+          headers: {
+            "X-API-key": { value: "k", enabled: true },
+            Connection: { value: "close", enabled: true },
+          },
           auth: { type: "bearer", token: "t" },
         }),
       )
@@ -111,6 +115,8 @@ describe("HTTP transport", () => {
     expect(heads[0]).toContain("\r\nX-API-key: k\r\n")
     expect(heads[0]).toContain("\r\nAuthorization: Bearer t\r\n")
     expect(heads[0]).toContain("\r\nAccept-Encoding: ")
+    expect(heads[0]).toContain("\r\nConnection: close\r\n")
+    expect(heads[0]).not.toContain("keep-alive")
   })
 
   it("sends an empty POST with a zero content length", async () => {
@@ -193,5 +199,115 @@ describe("HTTP transport", () => {
     )
     expect(empty.status).toBe(204)
     expect(empty.body).toBe("")
+  })
+
+  it("does not send a request cancelled while it is being prepared", async () => {
+    let received = 0
+    const counting = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch() {
+        received++
+        return new Response("ok")
+      },
+    })
+    try {
+      const url = `http://127.0.0.1:${counting.port}/`
+      // Warm the pool, so the cancelled request would reuse a socket.
+      await (await httpFetch(url)).text()
+      const controller = new AbortController()
+      const pending = httpFetch(url, {
+        method: "POST",
+        body: "late",
+        signal: controller.signal,
+      })
+      controller.abort()
+      await expect(pending).rejects.toMatchObject({ name: "AbortError" })
+      await (await httpFetch(url)).text()
+      expect(received).toBe(2)
+    } finally {
+      counting.stop(true)
+    }
+  })
+
+  it("fails when a proxy never ends its CONNECT response head", async () => {
+    const endless = createServer((socket) => {
+      socket.once("data", () => {
+        socket.write("HTTP/1.1 200 OK\r\nX-Fill: ")
+        socket.write("a".repeat(128 * 1024))
+      })
+      socket.on("error", () => {})
+    })
+    await new Promise<void>((resolve) =>
+      endless.listen(0, "127.0.0.1", () => resolve()),
+    )
+    try {
+      const { port } = endless.address() as AddressInfo
+      await expect(
+        httpFetch("https://example.invalid/", {
+          proxy: `http://127.0.0.1:${port}`,
+        }),
+      ).rejects.toThrow("HTTP response head too large")
+    } finally {
+      endless.close()
+    }
+  })
+
+  it("rejects a malformed proxy credential escape before connecting", async () => {
+    let accepted = 0
+    const proxy = createServer((socket) => {
+      accepted++
+      socket.end("x")
+    })
+    await new Promise<void>((resolve) =>
+      proxy.listen(0, "127.0.0.1", () => resolve()),
+    )
+    try {
+      const { port } = proxy.address() as AddressInfo
+      await expect(
+        httpFetch("https://example.invalid/", {
+          proxy: `http://100%zz:pw@127.0.0.1:${port}`,
+        }),
+      ).rejects.toThrow(URIError)
+      // Accepts are ordered: once this probe gets its reply, any earlier
+      // connection has been counted too.
+      await new Promise<void>((resolve, reject) => {
+        connect(port, "127.0.0.1")
+          .once("data", () => resolve())
+          .once("error", reject)
+      })
+      expect(accepted).toBe(1)
+    } finally {
+      proxy.close()
+    }
+  })
+
+  it("retires the least recently used connection pool", async () => {
+    const extra = Array.from({ length: 64 }, () =>
+      Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: () => new Response("ok"),
+      }),
+    )
+    try {
+      const first = `http://127.0.0.1:${extra[0]!.port}/`
+      const opened = await send(request({ method: "GET", url: first }))
+      expect(opened.timings?.connectMs).toEqual(expect.any(Number))
+      for (const other of extra.slice(1))
+        await send(
+          request({ method: "GET", url: `http://127.0.0.1:${other.port}/` }),
+        )
+      // The echo server's pool also exists, so the first origin is now past
+      // the 64-pool limit and needs a new connection.
+      await send(
+        request({ method: "GET", url: `http://127.0.0.1:${server.port}/echo` }),
+      )
+      const again = await send(request({ method: "GET", url: first }))
+      expect(again.body).toBe("ok")
+      expect(again.timings?.connectMs).toEqual(expect.any(Number))
+    } finally {
+      for (const other of extra) other.stop(true)
+    }
   })
 })

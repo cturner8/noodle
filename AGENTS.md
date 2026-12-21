@@ -278,7 +278,9 @@ target host, never the proxy's), absolute-form requests for HTTP targets, and Ba
 `Proxy-Authorization` from proxy URL credentials. Keep-alive pools are keyed by
 origin, proxy URL, and resolved TLS options (a SHA-256 of them), so a socket
 that presented a client certificate or proxy credentials serves only that
-setup. A request's signal can abort its connect but never a pooled socket
+setup; only the 64 most recently used pools are kept, and an evicted pool's
+idle sockets close. Response heads read from Noodle's sockets (CONNECT replies,
+NTLM) are capped at 64 KiB. A request's signal can abort its connect but never a pooled socket
 afterwards. Followed redirect bodies are cancelled, which closes their
 connection. A phase is set only when it happened on this exchange's own
 connection: reused connections have none, an IP literal has no DNS, HTTP has no
