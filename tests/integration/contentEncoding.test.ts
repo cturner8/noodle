@@ -277,6 +277,32 @@ describe("response content encoding", () => {
     expect(error.name).toBe("AbortError")
   })
 
+  it("lets cancellation interrupt a highly compressed zstd body", async () => {
+    const encoder = createZstdCompress()
+    const chunks: Buffer[] = []
+    encoder.on("data", (chunk: Buffer) => chunks.push(chunk))
+    const ended = new Promise((resolve) => encoder.on("end", resolve))
+    const zeros = Buffer.alloc(1024 * 1024)
+    for (let i = 0; i < 1024; i++) encoder.write(zeros)
+    encoder.end()
+    await ended
+    fixtures.bomb = ["zstd", Buffer.concat(chunks)]
+
+    const controller = new AbortController()
+    let scheduled = false
+    const error = await send("/body/bomb", {
+      cancellationSignal: controller.signal,
+      maxStreamBytes: 1024,
+      onBodyProgress: ({ bytes }) => {
+        if (!bytes || scheduled) return
+        scheduled = true
+        // Runs only if decoding yields to the event loop.
+        setImmediate(() => controller.abort())
+      },
+    }).catch((e) => e)
+    expect(error.name).toBe("AbortError")
+  })
+
   it("fails the request when a progress callback throws", async () => {
     await expect(
       send("/sse/zstd", {

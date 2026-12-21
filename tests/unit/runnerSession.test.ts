@@ -87,6 +87,50 @@ describe("Runner snapshots", () => {
     expect(retained.result.results[0]!.response?.events).toBeUndefined()
   })
 
+  it("keeps server-controlled encoding text within the budget", () => {
+    const results: RequestRunResult[] = Array.from(
+      { length: 1000 },
+      (_, iteration) => ({
+        id: request.id,
+        iteration,
+        method: "GET",
+        url: request.url,
+        ok: true,
+        failureCategories: [],
+        response: {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          timeMs: 1,
+          transfer: {
+            wireBytes: 3,
+            decodedBytes: 3,
+            encoding: "x".repeat(15_000),
+            undecoded: true,
+          },
+        },
+      }),
+    )
+    const retained = retainRunnerSnapshot({
+      configuration,
+      items: runnerDisplayItems(collection.items),
+      selectedKey: undefined,
+      result: {
+        results,
+        skipped: [],
+        failed: false,
+        summary: summarizeRun(results, 1000, 0, performance.now()),
+      },
+      details: new Map(),
+    })
+    const transfer = retained.result.results.at(-1)!.response!.transfer!
+    expect(transfer.wireBytes).toBe(3)
+    expect(transfer.encoding!.length).toBeLessThan(600)
+    expect(JSON.stringify(retained.result).length).toBeLessThanOrEqual(
+      5 * 1024 * 1024,
+    )
+  })
+
   it.each([400, 1000])(
     "shares one payload budget across %i results and detail previews while keeping every row",
     (count) => {

@@ -12,7 +12,24 @@ type Encoding = "gzip" | "deflate" | "br" | "zstd"
 export const ACCEPT_ENCODING = "gzip, deflate, br, zstd"
 
 const MAX_ENCODINGS = 5
+const ZSTD_SLICE = 4 * 1024
 const OPTIONS = { chunkSize: 64 * 1024 }
+
+// DecompressionStream expands each input chunk on the main thread. Small slices
+// and regular yields keep timers, cancellation, and the TUI responsive.
+async function* paced(
+  input: AsyncIterable<Uint8Array>,
+): AsyncGenerator<Uint8Array> {
+  let yieldedAt = performance.now()
+  for await (const chunk of input)
+    for (let offset = 0; offset < chunk.byteLength; offset += ZSTD_SLICE) {
+      if (performance.now() - yieldedAt > 10) {
+        await new Promise((resolve) => setImmediate(resolve))
+        yieldedAt = performance.now()
+      }
+      yield chunk.subarray(offset, offset + ZSTD_SLICE)
+    }
+}
 
 function decompress(
   input: AsyncIterable<Uint8Array>,
@@ -22,7 +39,7 @@ function decompress(
   // node:zlib silently accepts cut-off zstd data; DecompressionStream rejects it.
   if (encoding === "zstd")
     return (
-      Readable.toWeb(Readable.from(input)) as unknown as ReadableStream
+      Readable.toWeb(Readable.from(paced(input))) as unknown as ReadableStream
     ).pipeThrough(new DecompressionStream("zstd" as CompressionFormat))
   const decoder =
     encoding === "gzip"

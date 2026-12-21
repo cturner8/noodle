@@ -264,6 +264,12 @@ export function retainRunnerSnapshot(snapshot: RunnerSnapshot): RunnerSnapshot {
             filename: row.response.filename && shortText(row.response.filename),
             outputFile:
               row.response.outputFile && shortText(row.response.outputFile),
+            transfer: row.response.transfer && {
+              ...row.response.transfer,
+              encoding:
+                row.response.transfer.encoding &&
+                shortText(row.response.transfer.encoding),
+            },
           }
         : undefined,
     })),
