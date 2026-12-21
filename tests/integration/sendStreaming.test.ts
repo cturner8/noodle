@@ -86,6 +86,14 @@ beforeEach(() => {
             "Set-Cookie": `session=${sessionCookie}`,
           },
         })
+      if (path === "/cookie-encoding")
+        return new Response("raw", {
+          headers: {
+            "Content-Type": "text/plain",
+            "Content-Encoding": `x-${sessionCookie}`,
+            "Set-Cookie": `session=${sessionCookie}`,
+          },
+        })
       if (path === "/two-events")
         return new Response(stream("data: a\n\ndata: b\n\n"), {
           headers: { "Content-Type": "text/event-stream" },
@@ -279,6 +287,21 @@ describe("incremental body reading", () => {
     expect(result.status).toBe("done")
     expect(live).toHaveLength(1)
     expect(live[0]).not.toContain(sessionCookie)
+  })
+
+  it("redacts known secrets in an unknown content encoding", async () => {
+    const result = await executeRequestLifecycle({
+      request: request("/cookie-encoding"),
+      runScope: new RunScope(),
+      transport: { proxyPolicy: { kind: "direct", source: "cli" } },
+    })
+    expect(result.status).toBe("done")
+    if (result.status !== "done") return
+    expect(result.response.transfer).toMatchObject({
+      encoding: "x-[REDACTED]",
+      undecoded: true,
+    })
+    expect(JSON.stringify(result.response.network)).not.toContain(sessionCookie)
   })
 
   it("writes no output file when request run is cancelled mid-body", async () => {

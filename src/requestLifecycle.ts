@@ -50,6 +50,7 @@ import { findRequestById } from "./ui/tree"
 import {
   executionResultSecrets,
   redactKnownSecrets,
+  redactResponseTransfer,
   requestSensitiveValues,
   responseSensitiveValues,
   type RedactionSecret,
@@ -734,6 +735,11 @@ function lifecycleResponse(
       : {}),
     ...(rawResponse.events
       ? { events: redactSseEvents(rawResponse.events, secretValues) }
+      : {}),
+    ...(rawResponse.transfer
+      ? {
+          transfer: redactResponseTransfer(rawResponse.transfer, secretValues),
+        }
       : {}),
   }
   if (rawResponse.bodyBytes)
