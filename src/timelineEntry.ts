@@ -25,6 +25,7 @@ import {
   isSensitiveHeader,
   redactKnownSecrets,
   redactResponseHeaders,
+  redactResponseTransfer,
   REDACTED,
   requestSensitiveValues,
   responseSensitiveValues,
@@ -312,6 +313,10 @@ export function buildTimelineEntry(
           ...(response.bodyTruncated && { bodyTruncated: true }),
           timeMs: response.timeMs,
           size: responseByteSize(response),
+          ...(response.timings && { timings: response.timings }),
+          ...(response.transfer && {
+            transfer: redactResponseTransfer(response.transfer, secretValues),
+          }),
         }
       : undefined,
     error:

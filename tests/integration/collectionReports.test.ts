@@ -367,6 +367,7 @@ it("retains JSON and human output compatibility when writing reports", async () 
     for (const result of envelope.data.results) {
       delete result.durationMs
       delete result.response.timeMs
+      delete result.response.timings
     }
   }
   expect(saved).toEqual(original)

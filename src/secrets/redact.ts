@@ -1,4 +1,10 @@
-import type { Environment, KvEntry, Request, Response } from "../schema"
+import type {
+  Environment,
+  KvEntry,
+  Request,
+  Response,
+  ResponseTransfer,
+} from "../schema"
 import { withDefaultHttpsScheme } from "../requests/url"
 
 export const REDACTED = "[REDACTED]"
@@ -104,6 +110,19 @@ export function redactResponseHeaders(
         : redactKnownSecrets(value, secretValues),
     ]),
   )
+}
+
+// The encoding is response header text, so it gets the same redaction.
+export function redactResponseTransfer(
+  transfer: ResponseTransfer,
+  secretValues: readonly RedactionSecret[],
+): ResponseTransfer {
+  return transfer.encoding === undefined
+    ? transfer
+    : {
+        ...transfer,
+        encoding: redactKnownSecrets(transfer.encoding, secretValues),
+      }
 }
 
 export function sensitiveHeaderValues(

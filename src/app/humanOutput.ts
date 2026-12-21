@@ -12,6 +12,7 @@ import type {
 import { scriptExecutionSucceeded } from "../preRequestScript"
 import { scriptSourceLabel } from "../scriptInheritance"
 import { formatScriptRequestSummary } from "../scriptRequests"
+import { responseMetricRows } from "../ui/format"
 
 type Color = "red" | "green" | "yellow" | "cyan" | "dim"
 
@@ -285,6 +286,10 @@ export function formatRequestRun(
       ([name, value]) => `  ${escapeTerminalControls(`${name}: ${value}`)}`,
     )
     sections.push(`Headers:\n${headers.join("\n") || "  (none)"}`)
+    const metrics = responseMetricRows(response).map(
+      ({ label, value }) => `  ${label}: ${escapeTerminalControls(value)}`,
+    )
+    if (metrics.length) sections.push(`Transfer:\n${metrics.join("\n")}`)
   }
   if (options.cookies) {
     const cookies = (response.cookies ?? []).map(

@@ -1,4 +1,4 @@
-import type { BodyType, KvEntry, Response } from "../schema"
+import type { BodyType, KvEntry, Response, ResponseTransfer } from "../schema"
 import { formatJson } from "../lang/formatJson"
 import type { Theme } from "./theme"
 import { stringWidth } from "bun"
@@ -29,6 +29,61 @@ export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes}B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)}MB`
+}
+
+const isCompressed = (transfer?: ResponseTransfer) =>
+  transfer?.encoding !== undefined && !transfer.undecoded
+
+// "wire→decoded" for a compressed body, otherwise the plain body size.
+export function formatTransferSize(
+  size: number,
+  transfer?: ResponseTransfer,
+): string {
+  return isCompressed(transfer)
+    ? `${formatSize(transfer!.wireBytes)}→${formatSize(transfer!.decodedBytes)}`
+    : formatSize(size)
+}
+
+// Encoding and ratio of a compressed body, for example "gzip 3.8:1".
+export function formatCompression(transfer?: ResponseTransfer): string {
+  return isCompressed(transfer)
+    ? `${transfer!.encoding} ${(transfer!.decodedBytes / transfer!.wireBytes).toFixed(1)}:1`
+    : ""
+}
+
+export function responseMetricRows({
+  timeMs,
+  timings,
+  transfer,
+}: Pick<Response, "timeMs" | "timings" | "transfer">): {
+  label: string
+  value: string
+}[] {
+  const ms = (value: number) => `${Math.round(value)}ms`
+  const rows: { label: string; value: string }[] = []
+  if (timings) {
+    rows.push({
+      label: "Time",
+      value: `TTFB ${ms(timings.ttfbMs)} · Download ${ms(timings.downloadMs)} · Total ${ms(timeMs)}`,
+    })
+    if (timings.legs)
+      rows.push({
+        label: "Legs",
+        value: timings.legs
+          .map((leg) => `${leg.status} ${ms(leg.ttfbMs)}`)
+          .join(" → "),
+      })
+  }
+  if (transfer) {
+    const { wireBytes, decodedBytes, encoding, undecoded } = transfer
+    rows.push({
+      label: "Size",
+      value: isCompressed(transfer)
+        ? `Wire ${formatSize(wireBytes)} · Decoded ${formatSize(decodedBytes)} · ${formatCompression(transfer)}`
+        : `${formatSize(wireBytes)} · ${undecoded ? `unknown encoding "${encoding}", raw bytes kept` : "not compressed"}`,
+    })
+  }
+  return rows
 }
 
 export function statusColor(status: number, theme: Theme): string {
