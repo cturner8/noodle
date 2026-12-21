@@ -248,7 +248,8 @@ Network event. Everything after the decoder (`bodyBytes`, progress, SSE, the
 retention cap, captures, scripts, Save) sees decoded bytes.
 
 Responses carry `timings` (`ttfbMs`, `downloadMs`, and `legs` with `status` and
-`ttfbMs` when there was more than one HTTP exchange; `dnsMs`, `connectMs`, and
+`ttfbMs` when the request URL needed more than one exchange; OAuth token
+requests count toward `ttfbMs` but are not legs; `dnsMs`, `connectMs`, and
 `tlsMs` are typed but not measured) and `transfer` (`wireBytes`, `decodedBytes`,
 `encoding`, `undecoded`). The total stays in `timeMs`. Both are optional in
 timeline entries and CLI results, so older entries load unchanged. `encoding` is

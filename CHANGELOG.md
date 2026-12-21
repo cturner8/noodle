@@ -11,11 +11,16 @@ All notable changes to Noodle are documented in this file.
 - `request run --json` and `collection run --json` add `timings` and `transfer` to each response, and `request run --headers` prints them in a `Transfer:` section.
 - Decode responses that use several content encodings at once, such as `gzip, br`.
 
-### 🔧 Changes
+### 🐞 Fixes
 
 - A response with an unknown `Content-Encoding` keeps its raw bytes, and the Network tab says so. NTLM requests used to fail in this case.
 - NTLM responses keep their original `Content-Encoding` and `Content-Length` headers.
 - A gzip response followed by extra non-zero bytes now fails with a decoding error. Zero padding is still accepted.
+
+### 📚 Documentation
+
+- The `noodle-use` skill documents the `timings` and `transfer` fields in run results, reports, and timeline entries, and the `Transfer:` section of `request run --headers`.
+- The `noodle-dev` skill describes the shared response decoder, `Accept-Encoding`, and redaction of the encoding text.
 
 ## [1.1.1] - 2026-12-15
 

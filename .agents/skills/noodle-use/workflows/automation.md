@@ -203,9 +203,9 @@ milliseconds and all sizes are bytes. Treat every field as possibly absent.
 
 | Field | Contract |
 | --- | --- |
-| `timings.ttfbMs` | Send start to the final response headers, including redirects, authentication exchanges, and OAuth token requests. |
+| `timings.ttfbMs` | Send start to the final response headers, including OAuth token requests, redirects, and authentication exchanges. |
 | `timings.downloadMs` | Final response headers to the last body byte. The total is `response.timeMs`, which also includes local decoding. |
-| `timings.legs` | One `{ status, ttfbMs }` per HTTP exchange in order, such as redirects and NTLM challenges. Present only when there was more than one. |
+| `timings.legs` | One `{ status, ttfbMs }` per exchange with the request URL, in order, such as redirects and NTLM challenges. OAuth token requests are not legs. Present only when there was more than one. |
 | `timings.dnsMs`, `timings.connectMs`, `timings.tlsMs` | Reserved; not measured yet and always absent. |
 | `transfer.wireBytes` | Body bytes as received, before decompression, without headers or chunk framing. |
 | `transfer.decodedBytes` | Body bytes after decompression, before redaction, including bytes past a retention cap. |

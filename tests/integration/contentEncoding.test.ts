@@ -42,6 +42,8 @@ const fixtures: Record<string, [encoding: string, body: Uint8Array]> = {
   ),
   "x-gzip": ["x-gzip, identity", compressed.gzip],
   "raw-deflate": ["deflate", deflateRawSync(text)],
+  // Raw deflate whose first byte looks like a zlib header byte.
+  "raw-deflate-8": ["deflate", Buffer.from("080100feff61010100feff62", "hex")],
   multiple: ["gzip, br", brotliCompressSync(compressed.gzip)],
   padded: ["gzip", Buffer.concat([compressed.gzip, Buffer.alloc(8)])],
   junk: ["gzip", Buffer.concat([compressed.gzip, Buffer.from("junk")])],
@@ -167,6 +169,7 @@ describe("response content encoding", () => {
   it.each([
     ["x-gzip", text],
     ["raw-deflate", text],
+    ["raw-deflate-8", "ab"],
     ["multiple", text],
     ["padded", text],
     ["members", "one two"],
