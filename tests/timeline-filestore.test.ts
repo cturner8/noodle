@@ -38,6 +38,39 @@ function makeEntry(over: Partial<TimelineEntry> = {}): TimelineEntry {
 }
 
 describe("loadTimeline", () => {
+  it("round-trips timings and transfer sizes alongside older entries", async () => {
+    const response = {
+      status: 200,
+      statusText: "OK",
+      headers: {},
+      body: "ok",
+      timeMs: 12.5,
+      size: 2,
+    }
+    const timings = {
+      ttfbMs: 8.25,
+      downloadMs: 4,
+      legs: [
+        { status: 302, ttfbMs: 3 },
+        { status: 200, ttfbMs: 5 },
+      ],
+    }
+    const transfer = { wireBytes: 22, decodedBytes: 2, encoding: "gzip" }
+    await saveTimelineEntry(dir, "req-1", makeEntry({ timestamp: 1, response }))
+    await saveTimelineEntry(
+      dir,
+      "req-1",
+      makeEntry({ timestamp: 2, response: { ...response, timings, transfer } }),
+    )
+    const entries = await loadTimeline(dir, "req-1")
+    const current = entries.find((entry) => entry.timestamp === 2)!
+    const older = entries.find((entry) => entry.timestamp === 1)!
+    expect(current.response).toMatchObject({ timings, transfer })
+    expect(older.response).toMatchObject(response)
+    expect(older.response).not.toHaveProperty("timings")
+    expect(older.response).not.toHaveProperty("transfer")
+  })
+
   it("round-trips inherited test errors and origins alongside legacy history", async () => {
     const source = { scope: "collection" as const, path: "settings.yml" }
     const error = { name: "Error", message: "root", source }

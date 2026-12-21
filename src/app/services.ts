@@ -46,6 +46,8 @@ import type {
   Environment,
   Request,
   ResponseCookie,
+  ResponseTimings,
+  ResponseTransfer,
   SseEvent,
   TimelineEntry,
 } from "../schema"
@@ -71,6 +73,7 @@ import {
   REDACTED,
   redactKnownSecrets,
   redactResponseHeaders,
+  redactResponseTransfer,
 } from "../secrets/redact"
 import type { AssertionResult } from "../assertions"
 import { RunScope, type CaptureResult } from "../runScope"
@@ -739,6 +742,8 @@ export interface RequestRunResult {
     bodyTruncated?: boolean
     receivedBytes?: number
     timeMs: number
+    timings?: ResponseTimings
+    transfer?: ResponseTransfer
   }
   error?: string
   warnings?: string[]
@@ -1025,6 +1030,13 @@ async function runRequest(
         ? { bodyTruncated: true, receivedBytes: response.receivedBytes }
         : {}),
       timeMs: response.timeMs,
+      ...(response.timings && { timings: response.timings }),
+      ...(response.transfer && {
+        transfer: redactResponseTransfer(
+          response.transfer,
+          responseSecretValues,
+        ),
+      }),
     },
     ok:
       lifecycle.status !== "cancelled" &&

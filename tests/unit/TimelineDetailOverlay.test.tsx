@@ -106,6 +106,51 @@ describe("TimelineDetailOverlay", () => {
     h.cleanup()
   })
 
+  it("shows stored timings and sizes, and omits them for older entries", async () => {
+    const response = {
+      status: 200,
+      statusText: "OK",
+      headers: {},
+      body: "ok",
+      timeMs: 130,
+      size: 4300,
+    }
+    const network = [
+      { timeMs: 1, type: "request" as const, message: "GET example.com" },
+    ]
+    const view = async (
+      extra: Partial<NonNullable<TimelineEntry["response"]>>,
+      tab: "response" | "network",
+    ) => {
+      const h = await renderOverlay(
+        makeEntry({ response: { ...response, ...extra }, network }),
+        () => {},
+        true,
+        { initialTab: "response" },
+      )
+      await act(async () => h.renderOnce())
+      if (tab === "network") {
+        await act(async () => h.host.press("right"))
+        await act(async () => h.renderOnce())
+      }
+      const text = h.captureCharFrame()
+      h.cleanup()
+      return text
+    }
+    const metrics = {
+      timings: { ttfbMs: 85, downloadMs: 40 },
+      transfer: { wireBytes: 1126, decodedBytes: 4300, encoding: "br" },
+    }
+    expect(await view(metrics, "response")).toContain("1.1KB→4.2KB in 130ms")
+    const current = await view(metrics, "network")
+    expect(current).toContain("TTFB 85ms · Download 40ms · Total 130ms")
+    expect(current).toContain("Wire 1.1KB · Decoded 4.2KB · br 3.8:1")
+    expect(await view({}, "response")).toContain("4.2KB in 130ms")
+    const older = await view({}, "network")
+    expect(older).toContain("GET example.com")
+    expect(older).not.toMatch(/TTFB|Wire/)
+  })
+
   it("shows cancellation alongside a retained HTTP response", async () => {
     const h = await renderOverlay(
       makeEntry({

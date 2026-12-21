@@ -200,7 +200,15 @@ describe("NTLM loopback", () => {
 
     expect(result.status).toBe(200)
     expect(result.body).toBe("authenticated")
-    expect(result.headers["content-encoding"]).toBeUndefined()
+    expect(result.headers["content-encoding"]).toBe("x-gzip, identity")
+    expect(result.transfer).toEqual({
+      wireBytes: gzipSync("authenticated").byteLength,
+      decodedBytes: "authenticated".length,
+      encoding: "x-gzip, identity",
+    })
+    expect(result.timings?.legs?.map((leg) => leg.status)).toEqual([
+      401, 401, 200,
+    ])
     expect(signatures).toEqual(["NTLMSSP\0", "NTLMSSP\0"])
     expect(messageTypes).toEqual([1, 3])
     expect(sockets.size).toBe(1)

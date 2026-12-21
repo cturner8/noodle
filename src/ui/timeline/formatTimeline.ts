@@ -1,5 +1,7 @@
+import { stringWidth } from "bun"
 import type { TimelineEntry, Method } from "../../schema"
 import { REDACTED } from "../../secrets/redact"
+import { formatTransferSize, truncateToWidth } from "../format"
 
 export function relativeTime(ts: number): string {
   const diff = Date.now() - ts
@@ -15,8 +17,8 @@ export function relativeTime(ts: number): string {
 }
 
 export function truncateUrl(url: string, max = 60): string {
-  if (url.length <= max) return url
-  return url.slice(0, max - 3) + "..."
+  if (stringWidth(url) <= max) return url
+  return truncateToWidth(url, max - 3, false) + "..."
 }
 
 export function entryMethod(entry: TimelineEntry): Method {
@@ -38,6 +40,16 @@ export function entryAssertionStatus(
   return entry.assertions.results.every((result) => result.passed)
     ? "passed"
     : "failed"
+}
+
+// Extra row text, from the most to the least detailed.
+export function entryMetrics(entry: TimelineEntry): string[] {
+  if (!entry.response || entryIsError(entry)) return []
+  const { size, timings, transfer } = entry.response
+  const sizes = `${formatTransferSize(size, transfer)} · `
+  if (!timings) return [sizes]
+  const ttfb = `TTFB ${Math.round(timings.ttfbMs)}ms · `
+  return [ttfb + sizes, ttfb]
 }
 
 export function entrySize(entry: TimelineEntry): number | null {

@@ -14,6 +14,7 @@ const redactedBody =
 const payload = new Uint8Array([0, 255, 10, 13])
 const terminalBody =
   "\u001b[2J\u001b[Hrewritten\rspoof\b!\u001b]0;title\u0007\u009b2J\u009d0;title\u009c\u007f\u0000\u000b\u000c\n\tCafé 界\\u001b"
+const compressible = "compress me ".repeat(500)
 let dir: string
 let server: ReturnType<typeof Bun.serve>
 
@@ -50,6 +51,22 @@ beforeEach(async () => {
       if (path === "/binary")
         return new Response(payload, {
           headers: { "Content-Type": "application/octet-stream" },
+        })
+      if (path === "/redirect")
+        return new Response(null, {
+          status: 302,
+          headers: { Location: "/gzip" },
+        })
+      if (path === "/gzip")
+        return new Response(Bun.gzipSync(compressible), {
+          headers: { "Content-Type": "text/plain", "Content-Encoding": "gzip" },
+        })
+      if (path === "/encoding")
+        return new Response("raw", {
+          headers: {
+            "Content-Type": "text/plain",
+            "Content-Encoding": "x\u009b2J-known-response-secret",
+          },
         })
       if (path === "/terminal")
         return new Response(terminalBody, {
@@ -92,6 +109,54 @@ afterEach(async () => {
 })
 
 describe("request run response output", () => {
+  it("reports timings, redirect legs, and compressed sizes", async () => {
+    await save("/redirect")
+    const json = await run("--json")
+    expect(json.code).toBe(0)
+    const { response } = JSON.parse(json.stdout).data.result
+    const wireBytes = Bun.gzipSync(compressible).byteLength
+    expect(response.body).toBe(compressible)
+    expect(response.transfer).toEqual({
+      wireBytes,
+      decodedBytes: compressible.length,
+      encoding: "gzip",
+    })
+    expect(response.timings).toEqual({
+      ttfbMs: expect.any(Number),
+      downloadMs: expect.any(Number),
+      legs: [
+        { status: 302, ttfbMs: expect.any(Number) },
+        { status: 200, ttfbMs: expect.any(Number) },
+      ],
+    })
+    const human = await run("--headers")
+    expect(human.stdout).toMatch(
+      /Transfer:\n {2}Time: TTFB \d+ms · Download \d+ms · Total \d+ms\n {2}Legs: 302 \d+ms → 200 \d+ms\n/,
+    )
+    expect(human.stdout).toContain(
+      `  Size: Wire ${wireBytes}B · Decoded 5.9KB · gzip `,
+    )
+    expect((await run()).stdout).not.toContain("Transfer:")
+  })
+
+  it("redacts and escapes an unknown content encoding", async () => {
+    await save("/encoding")
+    const json = await run("--json")
+    const { response } = JSON.parse(json.stdout).data.result
+    expect(response.body).toBe("raw")
+    expect(response.transfer).toEqual({
+      wireBytes: 3,
+      decodedBytes: 3,
+      encoding: "x\u009b2J-[REDACTED]",
+      undecoded: true,
+    })
+    const human = await run("--headers")
+    expect(human.stdout).toContain(
+      '3B · unknown encoding "x\\u009b2J-[REDACTED]", raw bytes kept',
+    )
+    expect(human.stdout).not.toContain("known-response-secret")
+  })
+
   it("escapes terminal controls in human bodies while preserving JSON and saved bytes", async () => {
     await save("/terminal")
     const destination = join(dir, "response.txt")
@@ -216,7 +281,12 @@ describe("request run response output", () => {
           },
         ],
       })
-      responses.push({ ...response, timeMs: 0 })
+      expect(response.timings.ttfbMs).toBeGreaterThan(0)
+      expect(response.transfer).toEqual({
+        wireBytes: body.length,
+        decodedBytes: body.length,
+      })
+      responses.push({ ...response, timeMs: 0, timings: null })
       for (const secret of [
         "known-response-secret",
         "response-cookie-secret",

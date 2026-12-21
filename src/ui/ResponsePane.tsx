@@ -31,7 +31,9 @@ import {
   bodyFiletype,
   formatHeaders,
   formatBody,
+  formatCompression,
   formatSize,
+  formatTransferSize,
   statusColor,
 } from "./format"
 import { Tabs, type TabDef } from "./Tabs"
@@ -1047,16 +1049,27 @@ export function ResponsePane({
         return `${state.response.status}${truncatedStatusText !== "" ? ` ${truncatedStatusText}` : ""}`
       })()
     : null
-  const sizeText =
-    isDone && !liveResponse
-      ? `${formatSize(bodySize)} in ${Math.round(state.response.timeMs)}ms`
-      : null
   // Narrow panes drop the label, then size and time, then the stream indicator.
   const badgeWidth = (text: string | null | undefined) =>
     text ? stringWidth(text) + 2 : 0
   const fitsHeader = (...texts: (string | null | undefined)[]) =>
     texts.reduce((total, text) => total + badgeWidth(text), 0) <= headerWidth
   const label = jumpMode ? null : "Response"
+  const sizeText = (() => {
+    if (!isDone || liveResponse) return null
+    const { timeMs, transfer } = state.response
+    const time = `in ${Math.round(timeMs)}ms`
+    const plain = `${formatSize(bodySize)} ${time}`
+    const wire = `${formatTransferSize(bodySize, transfer)} ${time}`
+    const compression = formatCompression(transfer)
+    const full = compression ? `${compression} · ${wire}` : wire
+    // Compression details go first, before anything narrow panes already drop.
+    return (
+      [full, wire].find((text) =>
+        fitsHeader(label, streamIndicator?.label, text, statusText),
+      ) ?? plain
+    )
+  })()
   const showLabel = fitsHeader(
     label,
     streamIndicator?.label,
@@ -1141,6 +1154,7 @@ export function ResponsePane({
           {activeTab === "network" ? (
             <NetworkTab
               events={networkEvents}
+              response={isDone ? state.response : undefined}
               scrollRef={scrollRef}
               emptyMessage={
                 state.status === "error"

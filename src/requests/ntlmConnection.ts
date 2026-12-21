@@ -5,16 +5,10 @@ import {
   type TLSSocket,
 } from "node:tls"
 import type { Duplex } from "node:stream"
-import { brotliDecompress, gunzip, inflate, zstdDecompress } from "node:zlib"
-import { promisify } from "node:util"
-
-const brotliDecompressAsync = promisify(brotliDecompress)
-const gunzipAsync = promisify(gunzip)
-const inflateAsync = promisify(inflate)
-const zstdDecompressAsync = promisify(zstdDecompress)
 
 export interface NtlmConnection {
-  request(headers: Headers): Promise<Response>
+  // The returned body is buffered and still content-encoded.
+  request(headers: Headers, onHeaders?: () => void): Promise<Response>
   close(): void
 }
 
@@ -46,7 +40,7 @@ export async function createNtlmConnection(
   let pending: Promise<unknown> = Promise.resolve()
 
   return {
-    request(headers) {
+    request(headers, onHeaders) {
       const requestHeaders = new Headers(baseHeaders)
       headers.forEach((value, name) => requestHeaders.set(name, value))
       requestHeaders.set("host", target.host)
@@ -63,6 +57,7 @@ export async function createNtlmConnection(
           init.method ?? "GET",
           requestHeaders,
           body,
+          onHeaders,
         ),
       )
       pending = response
@@ -81,22 +76,26 @@ async function requestOnSocket(
   method: string,
   headers: Headers,
   body: Buffer | undefined,
+  onHeaders?: () => void,
 ): Promise<Response> {
   const lines = [`${method} ${target.pathname}${target.search} HTTP/1.1`]
   headers.forEach((value, name) => lines.push(`${name}: ${value}`))
   const head = Buffer.from(`${lines.join("\r\n")}\r\n\r\n`, "latin1")
   await write(socket, body === undefined ? head : Buffer.concat([head, body]))
-  return readResponse(reader, method)
+  return readResponse(reader, method, onHeaders)
 }
 
 async function readResponse(
   reader: SocketReader,
   method: string,
+  onHeaders?: () => void,
 ): Promise<Response> {
   let parsed = await readResponseHead(reader)
   while (parsed.status >= 100 && parsed.status < 200 && parsed.status !== 101) {
     parsed = await readResponseHead(reader)
   }
+
+  onHeaders?.()
 
   let body: Buffer
   if (
@@ -116,7 +115,6 @@ async function readResponse(
         : await reader.readExact(parseContentLength(contentLength))
   }
 
-  body = await decodeBody(body, parsed.headers)
   return new Response(body.length === 0 ? null : new Uint8Array(body), {
     status: parsed.status,
     statusText: parsed.statusText,
@@ -184,26 +182,6 @@ async function readChunkedBody(reader: SocketReader): Promise<Buffer> {
       throw new Error("invalid HTTP chunk terminator")
     }
   }
-}
-
-async function decodeBody(body: Buffer, headers: Headers): Promise<Buffer> {
-  const encodings = (headers.get("content-encoding") ?? "")
-    .split(",")
-    .map((value) => value.trim().toLowerCase())
-    .filter(Boolean)
-  if (encodings.length === 0) return body
-  for (let encoding of encodings.reverse()) {
-    if (encoding === "identity") continue
-    if (encoding === "x-gzip") encoding = "gzip"
-    if (encoding === "gzip") body = await gunzipAsync(body)
-    else if (encoding === "deflate") body = await inflateAsync(body)
-    else if (encoding === "br") body = await brotliDecompressAsync(body)
-    else if (encoding === "zstd") body = await zstdDecompressAsync(body)
-    else throw new Error(`unsupported response content encoding: ${encoding}`)
-  }
-  headers.delete("content-encoding")
-  headers.delete("content-length")
-  return body
 }
 
 async function openDirect(

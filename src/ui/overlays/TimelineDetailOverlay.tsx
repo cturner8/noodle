@@ -18,7 +18,12 @@ import { useTheme } from "../theme"
 import { Overlay } from "./Overlay"
 import { EscapeClose } from "./EscapeClose"
 import { Tabs, type TabDef } from "../Tabs"
-import { bodyFiletype, formatSize, statusColor } from "../format"
+import {
+  bodyFiletype,
+  formatSize,
+  formatTransferSize,
+  statusColor,
+} from "../format"
 import { methodColor } from "../formatRequest"
 import { CodeEditorRenderable } from "../editor/CodeEditor"
 import { HeaderTable } from "../HeaderTable"
@@ -518,6 +523,7 @@ export function TimelineDetailOverlay({
             <NetworkTab
               key="network"
               events={entry.network}
+              response={entry.response}
               scrollRef={bodyScrollRef}
             />
           ) : activeTab === "results" ? (
@@ -612,7 +618,7 @@ export function TimelineDetailOverlay({
                           <box style={{ flexDirection: "row", flexShrink: 0 }}>
                             <text
                               wrapMode="none"
-                              content={t`${fg(statusColor(status!, theme))(String(status))}${fg(theme.text)(truncatedStatusText !== "" ? ` ${truncatedStatusText}` : "")}${fg(theme.textMuted)(` · ${formatSize(entry.response.size)} in ${entryTiming(entry)}`)}`}
+                              content={t`${fg(statusColor(status!, theme))(String(status))}${fg(theme.text)(truncatedStatusText !== "" ? ` ${truncatedStatusText}` : "")}${fg(theme.textMuted)(` · ${formatTransferSize(entry.response.size, entry.response.transfer)} in ${entryTiming(entry)}`)}`}
                             />
                           </box>
                         )
