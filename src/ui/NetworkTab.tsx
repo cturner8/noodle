@@ -2,7 +2,26 @@ import type { NetworkEvent, Response } from "../schema"
 import type { ScrollBoxRenderable } from "@opentui/core"
 import type { RefObject } from "react"
 import { useTheme } from "./theme"
-import { responseMetricRows } from "./format"
+import {
+  formatPhase,
+  responseMetricRows,
+  timingWaterfall,
+  type WaterfallRow,
+} from "./format"
+
+const WATERFALL_TRACK = 24
+
+function phaseColor(
+  label: WaterfallRow["label"],
+  theme: ReturnType<typeof useTheme>,
+): string {
+  if (label === "DNS") return theme.info
+  if (label === "Connect") return theme.warning
+  if (label === "TLS") return theme.accent
+  if (label === "Wait") return theme.primary
+  if (label === "Download") return theme.success
+  return theme.textMuted
+}
 
 function eventColor(event: NetworkEvent, theme: ReturnType<typeof useTheme>) {
   if (event.type === "error") return theme.error
@@ -29,6 +48,7 @@ export function NetworkTab({
 }) {
   const theme = useTheme()
   const metrics = response ? responseMetricRows(response) : []
+  const waterfall = response ? timingWaterfall(response, WATERFALL_TRACK) : []
   const rows = events?.map((event, index) => (
     <box key={index} style={{ flexDirection: "row", gap: 1 }}>
       <text fg={theme.textMuted} style={{ width: 7 }}>
@@ -71,10 +91,43 @@ export function NetworkTab({
             <box style={{ flexDirection: "column", marginBottom: 1 }}>
               {metrics.map(({ label, value }) => (
                 <box key={label} style={{ flexDirection: "row", gap: 1 }}>
-                  <text fg={theme.textMuted} style={{ width: 7 }}>
+                  <text fg={theme.textMuted} style={{ width: 8 }}>
                     {label}
                   </text>
                   <text fg={theme.text}>{value}</text>
+                </box>
+              ))}
+              {waterfall.map(({ label, ms, offset, width }) => (
+                // Label and duration keep their columns; a narrow pane clips the bar.
+                <box
+                  key={`phase-${label}`}
+                  style={{ flexDirection: "row", gap: 1 }}
+                >
+                  <text
+                    fg={theme.textMuted}
+                    wrapMode="none"
+                    style={{ width: 8, flexShrink: 0 }}
+                  >
+                    {label}
+                  </text>
+                  <text
+                    fg={ms === undefined ? theme.textMuted : theme.text}
+                    wrapMode="none"
+                    style={{ width: 13, flexShrink: 0 }}
+                  >
+                    {formatPhase(ms)}
+                  </text>
+                  <text
+                    fg={phaseColor(label, theme)}
+                    wrapMode="none"
+                    style={{
+                      width: WATERFALL_TRACK,
+                      flexShrink: 1,
+                      minWidth: 0,
+                    }}
+                  >
+                    {" ".repeat(offset) + "█".repeat(width)}
+                  </text>
                 </box>
               ))}
             </box>

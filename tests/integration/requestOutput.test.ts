@@ -121,12 +121,22 @@ describe("request run response output", () => {
       decodedBytes: compressible.length,
       encoding: "gzip",
     })
+    // The server is an IP literal, so no exchange has a DNS phase.
     expect(response.timings).toEqual({
       ttfbMs: expect.any(Number),
       downloadMs: expect.any(Number),
+      connectMs: expect.any(Number),
       legs: [
-        { status: 302, ttfbMs: expect.any(Number) },
-        { status: 200, ttfbMs: expect.any(Number) },
+        {
+          status: 302,
+          ttfbMs: expect.any(Number),
+          connectMs: expect.any(Number),
+        },
+        {
+          status: 200,
+          ttfbMs: expect.any(Number),
+          connectMs: expect.any(Number),
+        },
       ],
     })
     const human = await run("--headers")
@@ -135,6 +145,9 @@ describe("request run response output", () => {
     )
     expect(human.stdout).toContain(
       `  Size: Wire ${wireBytes}B · Decoded 5.9KB · gzip `,
+    )
+    expect(human.stdout).toMatch(
+      /\n {2}Phases: DNS not available · Connect (\d+ms|<1ms) · TLS not available\n/,
     )
     expect((await run()).stdout).not.toContain("Transfer:")
   })

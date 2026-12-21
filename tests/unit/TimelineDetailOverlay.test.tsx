@@ -138,17 +138,19 @@ describe("TimelineDetailOverlay", () => {
       return text
     }
     const metrics = {
-      timings: { ttfbMs: 85, downloadMs: 40 },
+      timings: { ttfbMs: 85, downloadMs: 40, tlsMs: 20 },
       transfer: { wireBytes: 1126, decodedBytes: 4300, encoding: "br" },
     }
     expect(await view(metrics, "response")).toContain("1.1KB→4.2KB in 130ms")
     const current = await view(metrics, "network")
     expect(current).toContain("TTFB 85ms · Download 40ms · Total 130ms")
     expect(current).toContain("Wire 1.1KB · Decoded 4.2KB · br 3.8:1")
+    expect(current).toMatch(/TLS +20ms +█+/)
+    expect(current).toMatch(/DNS +not available/)
     expect(await view({}, "response")).toContain("4.2KB in 130ms")
     const older = await view({}, "network")
     expect(older).toContain("GET example.com")
-    expect(older).not.toMatch(/TTFB|Wire/)
+    expect(older).not.toMatch(/TTFB|Wire|not available/)
   })
 
   it("shows cancellation alongside a retained HTTP response", async () => {
