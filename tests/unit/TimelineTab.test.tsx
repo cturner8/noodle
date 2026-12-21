@@ -127,6 +127,37 @@ describe("TimelineTab", () => {
     expect(narrow[0]).not.toMatch(/TTFB|KB/)
   })
 
+  it("measures wide-character URLs in columns", async () => {
+    const entry = makeEntry("1")
+    entry.request.url = "https://example.com/検索/商品一覧/東京都千代田区"
+    entry.response = {
+      status: 200,
+      statusText: "OK",
+      headers: {},
+      timeMs: 130,
+      size: 4300,
+      timings: { ttfbMs: 85, downloadMs: 40 },
+      transfer: { wireBytes: 1126, decodedBytes: 4300, encoding: "gzip" },
+    }
+    const row = async (width: number) => {
+      const { captureCharFrame, cleanup } = await renderTimeline(
+        [entry, makeEntry("2")],
+        true,
+        () => {},
+        width,
+      )
+      const line = captureCharFrame().split("\n")[0]!
+      cleanup()
+      return line
+    }
+    const wide = await row(110)
+    expect(wide).toContain("東京都千代田区")
+    expect(wide).toContain("1.1KB→4.2KB")
+    // Metrics never touch the URL, and a cut URL is marked.
+    expect(await row(90)).toMatch(/(東京都千代田区|\.\.\.) +TTFB/)
+    expect(await row(50)).toMatch(/\.\.\. *130ms/)
+  })
+
   it("shows assertion status in timeline rows", async () => {
     const passing = makeEntry("1")
     passing.assertions = {

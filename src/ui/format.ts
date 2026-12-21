@@ -46,9 +46,12 @@ export function formatTransferSize(
 
 // Encoding and ratio of a compressed body, for example "gzip 3.8:1".
 export function formatCompression(transfer?: ResponseTransfer): string {
-  return isCompressed(transfer)
-    ? `${transfer!.encoding} ${(transfer!.decodedBytes / transfer!.wireBytes).toFixed(1)}:1`
-    : ""
+  if (!isCompressed(transfer)) return ""
+  const { encoding, wireBytes, decodedBytes } = transfer!
+  // A cancelled body can stop before the decoder produced anything.
+  return decodedBytes > 0
+    ? `${encoding} ${(decodedBytes / wireBytes).toFixed(1)}:1`
+    : encoding!
 }
 
 export function responseMetricRows({

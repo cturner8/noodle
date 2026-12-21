@@ -1,6 +1,7 @@
+import { stringWidth } from "bun"
 import type { TimelineEntry, Method } from "../../schema"
 import { REDACTED } from "../../secrets/redact"
-import { formatTransferSize } from "../format"
+import { formatTransferSize, truncateToWidth } from "../format"
 
 export function relativeTime(ts: number): string {
   const diff = Date.now() - ts
@@ -16,8 +17,8 @@ export function relativeTime(ts: number): string {
 }
 
 export function truncateUrl(url: string, max = 60): string {
-  if (url.length <= max) return url
-  return url.slice(0, max - 3) + "..."
+  if (stringWidth(url) <= max) return url
+  return truncateToWidth(url, max - 3, false) + "..."
 }
 
 export function entryMethod(entry: TimelineEntry): Method {

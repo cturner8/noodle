@@ -234,7 +234,7 @@ describe("ResponsePane streaming", () => {
     ).toMatch(/error[\s\S]*connection reset/)
   })
 
-  const compressed: SendState = {
+  const compressed: Extract<SendState, { status: "done" }> = {
     status: "done",
     response: {
       status: 200,
@@ -265,6 +265,19 @@ describe("ResponsePane streaming", () => {
     const narrow = await header(38)
     expect(narrow).toContain("4.2KB in 130ms")
     expect(narrow).not.toContain("→")
+  })
+
+  it("omits the ratio when nothing was decoded before cancelling", async () => {
+    const text = await frame({
+      ...compressed,
+      cancelled: true,
+      response: {
+        ...compressed.response,
+        body: "",
+        transfer: { wireBytes: 10, decodedBytes: 0, encoding: "gzip" },
+      },
+    })
+    expect(text).toContain("gzip · 10B→0B in 130ms")
   })
 
   it("summarizes timings and sizes in the Network tab", async () => {

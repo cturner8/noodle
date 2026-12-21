@@ -1,6 +1,7 @@
 import type { TimelineEntry as TimelineEntryType } from "../../schema"
 import { MouseButton } from "@opentui/core"
 import { useState } from "react"
+import { stringWidth } from "bun"
 import { useTheme } from "../theme"
 import { statusColor } from "../format"
 import {
@@ -57,11 +58,15 @@ export function TimelineEntry({
   const metrics =
     entryMetrics(entry).find(
       (text) =>
-        urlSpace - text.length >= Math.min(urlStr.length, METRICS_URL_WIDTH),
+        // One extra column keeps the URL apart from the metrics.
+        urlSpace - text.length >
+        Math.min(stringWidth(urlStr), METRICS_URL_WIDTH),
     ) ?? ""
   const rightStr = metrics + baseStr
   const urlMaxLength =
-    containerWidth > 0 ? Math.max(10, urlSpace - metrics.length) : 999
+    containerWidth > 0
+      ? Math.max(10, urlSpace - metrics.length - (metrics ? 1 : 0))
+      : 999
 
   return (
     <box
