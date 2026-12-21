@@ -228,7 +228,8 @@ function agentFor(key: unknown[], secure: boolean, open: Open): Agent {
   if (agents.size > MAX_AGENTS) {
     const [oldestId, oldest] = agents.entries().next().value!
     agents.delete(oldestId)
-    // Requests in flight finish on their sockets; idle ones close now.
+    // Requests in flight finish on their sockets, which then close; idle ones close now.
+    oldest.on("free", (socket: Duplex) => socket.destroy())
     for (const sockets of Object.values(oldest.freeSockets))
       for (const socket of sockets ?? []) socket.destroy()
   }

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test"
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { connect, createServer, type AddressInfo } from "node:net"
+import { createServer as createHttpServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Request } from "../../src/schema"
@@ -139,7 +140,8 @@ describe("HTTP transport", () => {
   })
 
   // chmod cannot make a file unreadable on Windows.
-  it.skipIf(process.platform === "win32")(
+  // Mode bits do not stop root, so the file would stay readable.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     "fails the request when the body file cannot be read",
     async () => {
       const filePath = join(dir, "unreadable.bin")
@@ -253,6 +255,30 @@ describe("HTTP transport", () => {
     }
   })
 
+  it("fails when a complete CONNECT response head is over the limit", async () => {
+    const large = createServer((socket) => {
+      socket.once("data", () =>
+        socket.write(
+          `HTTP/1.1 200 OK\r\nX-Fill: ${"a".repeat(64 * 1024)}\r\n\r\n`,
+        ),
+      )
+      socket.on("error", () => {})
+    })
+    await new Promise<void>((resolve) =>
+      large.listen(0, "127.0.0.1", () => resolve()),
+    )
+    try {
+      const { port } = large.address() as AddressInfo
+      await expect(
+        httpFetch("https://example.invalid/", {
+          proxy: `http://127.0.0.1:${port}`,
+        }),
+      ).rejects.toThrow("HTTP response head too large")
+    } finally {
+      large.close()
+    }
+  })
+
   it("rejects a malformed proxy credential escape before connecting", async () => {
     let accepted = 0
     const proxy = createServer((socket) => {
@@ -279,6 +305,44 @@ describe("HTTP transport", () => {
       expect(accepted).toBe(1)
     } finally {
       proxy.close()
+    }
+  })
+
+  it("closes a retired pool's socket once its request finishes", async () => {
+    let release!: () => void
+    const released = new Promise<void>((resolve) => (release = resolve))
+    let closed!: () => void
+    const socketClosed = new Promise<void>((resolve) => (closed = resolve))
+    const slow = createHttpServer(async (_req, res) => {
+      await released
+      res.end("done")
+    })
+    slow.on("connection", (socket) => socket.once("close", () => closed()))
+    await new Promise<void>((resolve) =>
+      slow.listen(0, "127.0.0.1", () => resolve()),
+    )
+    const extra = Array.from({ length: 64 }, () =>
+      Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: () => new Response("ok"),
+      }),
+    )
+    try {
+      const { port } = slow.address() as AddressInfo
+      const pending = httpFetch(`http://127.0.0.1:${port}/`)
+      // Wait until the slow request holds its socket, then evict its pool.
+      await new Promise<void>((resolve) =>
+        slow.once("request", () => resolve()),
+      )
+      for (const other of extra)
+        await (await httpFetch(`http://127.0.0.1:${other.port}/`)).text()
+      release()
+      expect(await (await pending).text()).toBe("done")
+      await socketClosed
+    } finally {
+      for (const other of extra) other.stop(true)
+      slow.close()
     }
   })
 

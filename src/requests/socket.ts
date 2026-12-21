@@ -272,8 +272,9 @@ export class SocketReader {
         delimiter,
         Math.max(0, searched - delimiter.length + 1),
       )
-      if (offset >= 0) return this.take(offset + delimiter.length)
-      if (buffer.length > limit) throw new Error("HTTP response head too large")
+      const end = offset >= 0 ? offset + delimiter.length : buffer.length
+      if (end > limit) throw new Error("HTTP response head too large")
+      if (offset >= 0) return this.take(end)
       searched = buffer.length
       await this.more()
     }
