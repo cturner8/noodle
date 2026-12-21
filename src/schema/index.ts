@@ -291,6 +291,30 @@ export interface Collection extends ScriptFields {
   items: CollectionItem[]
 }
 
+export interface ResponseTimings {
+  // Send start to the final response headers, including redirects and auth.
+  ttfbMs: number
+  // Final response headers to the last body byte.
+  downloadMs: number
+  // Not measured yet.
+  dnsMs?: number
+  connectMs?: number
+  tlsMs?: number
+  // One entry per HTTP exchange, only when there was more than one.
+  legs?: { status: number; ttfbMs: number }[]
+}
+
+export interface ResponseTransfer {
+  // Body bytes as received, without headers or chunk framing.
+  wireBytes: number
+  // Body bytes after decoding, including bytes past the retention cap.
+  decodedBytes: number
+  // Content-Encoding of a nonempty body.
+  encoding?: string
+  // Set when the encoding is unknown and the body holds the raw bytes.
+  undecoded?: true
+}
+
 export interface Response {
   status: number
   statusText: string
@@ -300,6 +324,8 @@ export interface Response {
   bodyBytes?: Uint8Array
   bodyKind?: "text" | "binary"
   timeMs: number
+  timings?: ResponseTimings
+  transfer?: ResponseTransfer
   network?: NetworkEvent[]
   sentCookies?: CookiePair[]
   cookies?: ResponseCookie[]
@@ -405,6 +431,8 @@ export interface TimelineEntry {
     bodyTruncated?: boolean
     timeMs: number
     size: number
+    timings?: ResponseTimings
+    transfer?: ResponseTransfer
   }
   error?: {
     message: string

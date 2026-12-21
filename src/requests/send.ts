@@ -25,6 +25,11 @@ import {
   responseContentType,
 } from "../responseBody"
 import { createSseParser } from "../sse"
+import {
+  ACCEPT_ENCODING,
+  decodeBody,
+  parseContentEncoding,
+} from "./contentEncoding"
 import { STREAM_EVENT_LIMIT } from "../executionBounds"
 import { proxyForUrl, type ProxyPolicy } from "../proxy"
 import { tlsForUrl, type TlsPolicy } from "../tls"
@@ -403,6 +408,8 @@ export async function sendPrepared(
   let oauth1SigningEnabled = substituted.auth?.type === "oauth1"
   let oauth2Enabled = substituted.auth?.type === "oauth2"
   let sentCookies: CookiePair[] = []
+  const legs: { status: number; ttfbMs: number }[] = []
+  let headersAt = start
   const maxRedirects = substituted.maxRedirects ?? 5
   const followRedirects = substituted.followRedirects ?? true
 
@@ -508,6 +515,7 @@ export async function sendPrepared(
         onNetworkEvent,
       )
       let response: globalThis.Response
+      let legStart = 0
       try {
         let signedInit =
           awsSigningEnabled && substituted.auth?.type === "aws_sigv4"
@@ -552,6 +560,7 @@ export async function sendPrepared(
               ? { body: signedInit.body }
               : { body: undefined }),
         })
+        legStart = performance.now()
         if (ntlmEnabled) {
           ntlmConnection ??= await createNtlmConnection(
             currentUrl,
@@ -559,12 +568,24 @@ export async function sendPrepared(
             proxyRoute?.kind === "proxy" ? proxyRoute.url : undefined,
             resolvedTls.options,
           )
-          response = await ntlmConnection.request(legHeaders)
+          response = await ntlmConnection.request(legHeaders, () => {
+            headersAt = performance.now()
+          })
         } else {
-          const fetchInit: BunFetchRequestInit = { ...signedInit }
+          // decompress: false exposes the wire bytes, but Bun then stops
+          // sending Accept-Encoding. Added after signing, so it stays unsigned.
+          const wireHeaders = new Headers(signedInit.headers)
+          if (!wireHeaders.has("accept-encoding"))
+            wireHeaders.set("accept-encoding", ACCEPT_ENCODING)
+          const fetchInit: BunFetchRequestInit = {
+            ...signedInit,
+            headers: wireHeaders,
+            decompress: false,
+          }
           if (proxyRoute?.kind === "proxy") fetchInit.proxy = proxyRoute.url
           if (resolvedTls.options) fetchInit.tls = resolvedTls.options
           response = await fetch(requestUrl, fetchInit)
+          headersAt = performance.now()
         }
       } catch (e) {
         checkAbort(e, effectiveSignal)
@@ -576,6 +597,7 @@ export async function sendPrepared(
           onNetworkEvent,
         )
       }
+      legs.push({ status: response.status, ttfbMs: headersAt - legStart })
       recordNetworkEvent(
         network,
         start,
@@ -799,6 +821,10 @@ export async function sendPrepared(
     ? { parser: createSseParser(cap), decoder: new TextDecoder() }
     : undefined
   const responseCookies = parseResponseCookies(res.headers)
+  const contentEncoding = res.headers.get("content-encoding") ?? ""
+  const encodings = parseContentEncoding(contentEncoding)
+  let wireBytes = 0
+  let lastByteAt = headersAt
   let received = 0
   let retained = 0
   let chunkCount = 0
@@ -845,6 +871,7 @@ export async function sendPrepared(
       offset += chunk.byteLength
     }
     const bodyKind = classifyResponseBody(bodyBytes, responseHeaders, partial)
+    const encoded = wireBytes > 0 && encodings?.length !== 0
     const response: Response = {
       status: res.status,
       statusText: res.statusText,
@@ -852,6 +879,17 @@ export async function sendPrepared(
       body: bodyKind === "text" ? new TextDecoder().decode(bodyBytes) : "",
       bodyKind,
       timeMs: performance.now() - start,
+      timings: {
+        ttfbMs: headersAt - start,
+        downloadMs: lastByteAt - headersAt,
+        ...(legs.length > 1 && { legs }),
+      },
+      transfer: {
+        wireBytes,
+        decodedBytes: received,
+        ...(encoded && { encoding: contentEncoding }),
+        ...(encoded && !encodings && { undecoded: true as const }),
+      },
       network,
       sentCookies,
       cookies: responseCookies,
@@ -863,14 +901,26 @@ export async function sendPrepared(
   }
 
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+  const readWire = async function* () {
+    while (reader) {
+      const { done, value } = await reader.read()
+      if (done) break
+      wireBytes += value.byteLength
+      lastByteAt = performance.now()
+      yield value
+    }
+  }
   try {
     reader = res.body?.getReader()
     await untilProgressed(
       reportProgress(new Uint8Array(), sse ? [] : undefined),
     )
-    while (reader) {
-      const { done, value } = await reader.read()
-      if (done) break
+    const chunks = encodings?.length
+      ? decodeBody(readWire(), encodings)
+      : readWire()
+    for await (const value of chunks) {
+      // Decoding can outlast the network read, which no longer sees the abort.
+      if (encodings?.length) effectiveSignal?.throwIfAborted()
       received += value.byteLength
       chunkCount++
       const room: number = truncated ? 0 : cap - retained
@@ -942,6 +992,14 @@ export async function sendPrepared(
     )
   }
 
+  if (wireBytes > 0 && !encodings)
+    recordNetworkEvent(
+      network,
+      start,
+      "body",
+      `Unknown Content-Encoding "${contentEncoding}" - kept the raw bytes`,
+      onNetworkEvent,
+    )
   recordNetworkEvent(
     network,
     start,
