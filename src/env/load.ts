@@ -2,12 +2,13 @@ import { readFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import type { Environment } from "../schema"
 import { VALID_COLORS } from "./constants"
-import { resolveStoredSecret } from "../secrets"
+import { isSecretStorageError, resolveStoredSecret } from "../secrets"
 import { isValidVariableName } from "../variableReference"
 import { validateFilenameSegment } from "../userPath"
 
 export interface LoadEnvironmentOptions {
   resolveSecrets?: boolean
+  secretReadError?: "throw" | "missing"
 }
 
 function setOwn<T>(record: Record<string, T>, key: string, value: T): void {
@@ -179,7 +180,18 @@ export async function loadEnvironment(
       setOwn(secretVars, key, "missing")
       continue
     }
-    const resolved = await resolveStoredSecret(dirname(dir), name, key)
+    let resolved: Awaited<ReturnType<typeof resolveStoredSecret>>
+    try {
+      resolved = await resolveStoredSecret(dirname(dir), name, key)
+    } catch (error) {
+      if (
+        options.secretReadError !== "missing" ||
+        !isSecretStorageError(error)
+      ) {
+        throw error
+      }
+      resolved = { status: "missing" }
+    }
     setOwn(secretVars, key, resolved.status)
     if (resolved.value !== undefined) setOwn(vars, key, resolved.value)
   }

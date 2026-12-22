@@ -49,7 +49,7 @@ export function useEnvironments(
     genRef.current += 1
     const gen = genRef.current
     env
-      .loadEnvironment(dir, target)
+      .loadEnvironment(dir, target, { secretReadError: "missing" })
       .then((loaded) => {
         if (cancelled || gen !== genRef.current) return
         setActiveEnv(loaded)
@@ -74,7 +74,7 @@ export function useEnvironments(
       setActiveName(name)
       setActiveEnv(null)
       env
-        .loadEnvironment(dir, name)
+        .loadEnvironment(dir, name, { secretReadError: "missing" })
         .then((loaded) => {
           if (gen !== genRef.current) return
           setActiveEnv(loaded)
@@ -126,7 +126,9 @@ export function useEnvironments(
     genRef.current += 1
     const gen = genRef.current
     try {
-      const loaded = await env.loadEnvironment(dir, activeName)
+      const loaded = await env.loadEnvironment(dir, activeName, {
+        secretReadError: "missing",
+      })
       if (gen !== genRef.current || activeNameRef.current !== activeName) return
       setActiveEnv(loaded)
       setError(null)

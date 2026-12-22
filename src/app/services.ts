@@ -712,7 +712,9 @@ async function environmentFor(
   environmentName: string | null | undefined,
 ): Promise<Environment | undefined> {
   return environmentName
-    ? env.loadEnvironment(join(dir, ".environments"), environmentName)
+    ? env.loadEnvironment(join(dir, ".environments"), environmentName, {
+        secretReadError: "missing",
+      })
     : undefined
 }
 export interface RequestRunResult {

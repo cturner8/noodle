@@ -54,9 +54,26 @@ function storageError(action: string, error: unknown): Error {
       ? " Ensure a Secret Service provider such as GNOME Keyring or KWallet is running."
       : " Ensure the operating system credential manager is available."
   const message = error instanceof Error ? error.message : String(error)
-  return new Error(`secret ${action} failed: ${message}.${platformHint}`, {
-    cause: error,
-  })
+  return new SecretStorageError(
+    `secret ${action} failed: ${message}.${platformHint}`,
+    {
+      cause: error,
+    },
+  )
+}
+
+export class SecretStorageError extends Error {
+  override name = "SecretStorageError"
+
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+  }
+}
+
+export function isSecretStorageError(
+  error: unknown,
+): error is SecretStorageError {
+  return error instanceof SecretStorageError
 }
 
 export function secretAccount(

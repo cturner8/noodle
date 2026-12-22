@@ -282,7 +282,9 @@ export function EnvEditorPane({
               >
                 <VarInput
                   value={isEditingThisRow ? editValue : displayValue}
-                  placeholder="Value..."
+                  placeholder={
+                    missingSecret ? `requires $${row.key}` : "Value..."
+                  }
                   env={draftEnv}
                   isEditing={isEditingThisRow}
                   onChange={setEditValue}

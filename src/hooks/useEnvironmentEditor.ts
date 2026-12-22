@@ -20,6 +20,7 @@ export interface VarRow {
   originSecret?: boolean
   secretStatus?: SecretStatus
   valueChanged?: boolean
+  copiedProcessValue?: boolean
 }
 
 export interface EnvDraft {
@@ -315,7 +316,9 @@ export function useEnvironmentEditor({
     async (name: string) => {
       const generation = ++loadGenerationRef.current
       try {
-        const loaded = await env.loadEnvironment(environmentsDir, name)
+        const loaded = await env.loadEnvironment(environmentsDir, name, {
+          secretReadError: "missing",
+        })
         if (generation !== loadGenerationRef.current) return false
         const rows = envToVarRows(loaded)
         const nextDraft = {
@@ -549,13 +552,17 @@ export function useEnvironmentEditor({
           const originalRow = originalRef.current?.varRows.find(
             (candidate) => candidate.id === r.id,
           )
+          const secretValueChanged = tracksSecretValue
+            ? value !== (originalRow?.value ?? r.value) || undefined
+            : r.valueChanged
           return {
             ...r,
             key,
             value,
-            valueChanged: tracksSecretValue
-              ? value !== (originalRow?.value ?? r.value) || undefined
-              : r.valueChanged,
+            valueChanged: secretValueChanged,
+            copiedProcessValue: secretValueChanged
+              ? false
+              : r.copiedProcessValue,
           }
         })
       }
@@ -652,22 +659,36 @@ export function useEnvironmentEditor({
     const prev = draftRef.current
     const row = prev?.varRows[index]
     if (!prev || !row || !row.key) return
-    const rows = prev.varRows.map((item, i) =>
-      i === index
-        ? {
-            ...item,
-            secret: !item.secret,
-            originSecret: item.secret ? item.originSecret : false,
-            secretStatus: item.secret
-              ? item.secretStatus
-              : item.originSecret && item.secretStatus
-                ? item.secretStatus
-                : item.enabled
-                  ? ("missing" as const)
-                  : ("disabled" as const),
-          }
-        : item,
-    )
+    const rows = prev.varRows.map((item, i) => {
+      if (i !== index) return item
+      if (item.secret) {
+        return {
+          ...item,
+          value: item.copiedProcessValue ? "" : item.value,
+          secret: false,
+          originSecret: item.originSecret,
+          copiedProcessValue: false,
+        }
+      }
+      const hasProcessValue =
+        item.value === "" &&
+        item.enabled &&
+        Object.hasOwn(process.env, item.key)
+      return {
+        ...item,
+        value: hasProcessValue ? (process.env[item.key] ?? "") : item.value,
+        secret: true,
+        originSecret: false,
+        copiedProcessValue: hasProcessValue,
+        secretStatus: hasProcessValue
+          ? ("process" as const)
+          : item.originSecret && item.secretStatus
+            ? item.secretStatus
+            : item.enabled
+              ? ("missing" as const)
+              : ("disabled" as const),
+      }
+    })
     const next = { ...prev, varRows: rows }
     draftRef.current = next
     setDraft(next)
@@ -798,13 +819,16 @@ export function useEnvironmentEditor({
                   `Enter a replacement value before renaming process-sourced secret "${before.key}"`,
                 )
               }
+              const usesProcessValue =
+                row.copiedProcessValue === true && !row.valueChanged
               let value: string | undefined
-              if (row.valueChanged || !before?.secret) value = row.value
-              else if (
+              if (row.valueChanged || (!before?.secret && !usesProcessValue)) {
+                value = row.value
+              } else if (
                 destinationChanged &&
-                before.secretStatus === "keychain"
+                before?.secretStatus === "keychain"
               ) {
-                value = before.value
+                value = before?.value
               }
               if (value) {
                 const previous = await getStoredSecret(
@@ -830,8 +854,29 @@ export function useEnvironmentEditor({
                   : "disabled"
               } else if (Object.hasOwn(process.env, row.key)) {
                 row.secretStatus = row.enabled ? "process" : "disabled"
-              } else if (!before?.secret || row.valueChanged) {
-                throw new Error(`Secret "${row.key}" must not be empty`)
+                if (row.secretStatus === "process" && !row.valueChanged) {
+                  row.value = process.env[row.key] ?? ""
+                }
+              } else if (
+                before?.secretStatus === "keychain" &&
+                !row.valueChanged &&
+                !destinationChanged
+              ) {
+                row.secretStatus = "keychain"
+              } else {
+                row.secretStatus = row.enabled ? "missing" : "disabled"
+                row.value = ""
+              }
+              if (
+                !destinationChanged &&
+                before?.secretStatus === "keychain" &&
+                row.valueChanged &&
+                row.value === ""
+              ) {
+                cleanup.push({
+                  environment: curOriginal!.name,
+                  key: before.key,
+                })
               }
               if (
                 before?.secret &&
@@ -908,6 +953,7 @@ export function useEnvironmentEditor({
             originSecret: row.secret,
             secretStatus: row.secret ? row.secretStatus : undefined,
             valueChanged: false,
+            copiedProcessValue: undefined,
           }))
           const nextOriginal = {
             name: curDraft.name,
