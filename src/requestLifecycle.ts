@@ -50,7 +50,7 @@ import { findRequestById } from "./ui/tree"
 import {
   executionResultSecrets,
   redactKnownSecrets,
-  redactResponseHeaders,
+  redactSentHeaders,
   redactResponseTransfer,
   requestSensitiveValues,
   responseSensitiveValues,
@@ -524,9 +524,10 @@ export async function executeRequestLifecycle(options: {
                 ? {
                     ...progress,
                     ...(progress.sentHeaders && {
-                      sentHeaders: redactResponseHeaders(progress.sentHeaders, [
+                      sentHeaders: redactSentHeaders(progress.sentHeaders, [
                         ...secretValues,
                         ...runtimeSecrets,
+                        ...responseSensitiveValues(progress),
                       ]),
                     }),
                     ...(progress.events && {
@@ -744,10 +745,7 @@ function lifecycleResponse(
       : {}),
     ...(rawResponse.sentHeaders
       ? {
-          sentHeaders: redactResponseHeaders(
-            rawResponse.sentHeaders,
-            secretValues,
-          ),
+          sentHeaders: redactSentHeaders(rawResponse.sentHeaders, secretValues),
         }
       : {}),
     ...(rawResponse.events

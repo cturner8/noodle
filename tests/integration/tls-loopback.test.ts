@@ -202,6 +202,17 @@ describe("TLS loopback integration", () => {
     expect(response.body).toBe("mutual")
   })
 
+  it("leaves out the certificate issuer when the host is secret", async () => {
+    const url = `https://localhost:${tlsServer.port}`
+    const response = await send(request(url), {
+      tlsPolicy: tlsPolicy(undefined, true),
+      knownSensitiveValues: [`${url}/T000`],
+    })
+    expect(
+      response.network?.filter((event) => event.type === "tls").at(-1)?.message,
+    ).toMatch(/^TLS 1\.3 · expires \d{4}-\d\d-\d\d · not verified$/)
+  })
+
   it("composes a CONNECT proxy with custom CA verification", async () => {
     const response = await send(
       request(`https://localhost:${tlsServer.port}/through-proxy`),

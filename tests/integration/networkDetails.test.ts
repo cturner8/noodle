@@ -127,7 +127,7 @@ describe("network details", () => {
     )
     expect(messages(response.network, "redirect")).toEqual([
       `307 -> http://127.0.0.1:${port}/away`,
-      `302 -> http://127.0.0.1:${target}/final · POST became GET · body dropped · removed authorization, content-type`,
+      `302 -> http://127.0.0.1:${target}/final · POST became GET · body dropped · removed Authorization, content-type`,
     ])
     expect(JSON.stringify(response.network)).not.toContain("bearer-secret")
     expect(response.sentHeaders).not.toHaveProperty("Authorization")
@@ -215,6 +215,53 @@ describe("network details", () => {
       result.secretValues,
     )
     expect(entry.response?.sentHeaders).toEqual(expected)
+  })
+
+  it("hides a secret header name and a received cookie that was also sent", async () => {
+    const port = serve(
+      () =>
+        new Response("ok", { headers: { "set-cookie": "sid=session-value" } }),
+    )
+    const target = serve(() => new Response("ok"))
+    const away = serve(() =>
+      Response.redirect(`http://127.0.0.1:${target}/`, 302),
+    )
+    const live: BodyProgress[] = []
+    const run = (to: number) =>
+      executeRequestLifecycle({
+        request: request(`http://127.0.0.1:${to}/`, {
+          auth: {
+            type: "api_key",
+            key: "$HEADER",
+            value: "key-value",
+            placement: "header",
+          },
+          headers: { "X-Trace": { value: "session-value", enabled: true } },
+        }),
+        transport: {
+          onBodyProgress: (progress) => {
+            live.push(progress)
+          },
+        },
+        runScope: new RunScope(),
+        environment: {
+          name: "test",
+          vars: { HEADER: "X-Hidden-Name" },
+          secretVars: { HEADER: "keychain" },
+        },
+      })
+    const result = await run(port)
+    if (result.status !== "done") throw new Error(result.status)
+    for (const sent of [live[0]?.sentHeaders, result.response.sentHeaders]) {
+      expect(sent).toMatchObject({ "X-Trace": "[REDACTED]" })
+      expect(sent).toHaveProperty(["[REDACTED]"])
+      expect(JSON.stringify(sent)).not.toMatch(/hidden-name/i)
+    }
+    const redirected = await run(away)
+    if (redirected.status !== "done") throw new Error(redirected.status)
+    expect(messages(redirected.response.network, "redirect")?.[0]).toContain(
+      "removed [REDACTED]",
+    )
   })
 
   it("hides and withholds secrets that have whitespace around them", async () => {

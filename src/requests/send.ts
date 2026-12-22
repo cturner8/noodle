@@ -298,6 +298,13 @@ export async function sendPrepared(
 
   const headersInst = new Headers(headers)
   const ah = authHeader(substituted.auth)
+  const headerNames = [
+    ...Object.keys(headers),
+    ...(ah ? [ah.name] : []),
+    ...(substituted.auth?.type === "oauth2"
+      ? [substituted.auth.token_header]
+      : []),
+  ]
   if (ah) {
     headersInst.set(ah.name, ah.value)
   }
@@ -552,7 +559,14 @@ export async function sendPrepared(
             network,
             start,
             "tls",
-            exchange.tls,
+            [
+              exchange.tls.protocol,
+              // A self-signed certificate names its own host as the issuer.
+              ...(exchange.tls.issuer && !hiddenHost
+                ? [`certificate issued by ${exchange.tls.issuer}`]
+                : []),
+              ...exchange.tls.certificate,
+            ].join(" · "),
             onNetworkEvent,
           )
       }
@@ -628,13 +642,7 @@ export async function sendPrepared(
             headers: wireHeaders,
             decompress: false,
             onSend,
-            headerNames: [
-              ...Object.keys(headers),
-              ...(ah ? [ah.name] : []),
-              ...(substituted.auth?.type === "oauth2"
-                ? [substituted.auth.token_header]
-                : []),
-            ],
+            headerNames,
           }
           if (proxyRoute?.kind === "proxy") fetchInit.proxy = proxyRoute.url
           if (resolvedTls.options) fetchInit.tls = resolvedTls.options
@@ -874,7 +882,10 @@ export async function sendPrepared(
       }
     }
     const kept = new Headers(currentInit.headers)
-    const removed = previousHeaders.filter((name) => !kept.has(name))
+    // The user's spelling, so a name that is a secret still gets redacted.
+    const removed = previousHeaders
+      .filter((name) => !kept.has(name))
+      .map((name) => headerNames.find((n) => n.toLowerCase() === name) ?? name)
     if (removed.length) changes.push(`removed ${removed.join(", ")}`)
     recordNetworkEvent(
       network,

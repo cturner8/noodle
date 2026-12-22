@@ -25,6 +25,7 @@ import {
   isSensitiveHeader,
   redactKnownSecrets,
   redactResponseHeaders,
+  redactSentHeaders,
   redactResponseTransfer,
   REDACTED,
   requestSensitiveValues,
@@ -302,10 +303,7 @@ export function buildTimelineEntry(
           statusText: redact(response.statusText),
           headers: redactResponseHeaders(response.headers, secretValues),
           ...(response.sentHeaders && {
-            sentHeaders: redactResponseHeaders(
-              response.sentHeaders,
-              secretValues,
-            ),
+            sentHeaders: redactSentHeaders(response.sentHeaders, secretValues),
           }),
           ...(response.bodyKind === "binary"
             ? {

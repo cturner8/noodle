@@ -29,7 +29,7 @@ export interface SentExchange {
   // The peer's address; through a proxy, that is the proxy's.
   address?: string
   // The target's TLS session, absent for HTTP.
-  tls?: string
+  tls?: { protocol: string; issuer?: string; certificate: string[] }
   headers: Record<string, string>
 }
 
@@ -50,22 +50,25 @@ export function describeExchange(
   }
 }
 
-function describeTls(socket: TLSSocket): string {
-  const parts = [(socket.getProtocol() ?? "TLS").replace("TLSv", "TLS ")]
+function describeTls(socket: TLSSocket): NonNullable<SentExchange["tls"]> {
+  const parts: string[] = []
   const certificate = socket.getPeerCertificate()
   const name = certificate?.issuer?.CN ?? certificate?.issuer?.O
   // The server chooses this text, so keep it short and printable.
   const issuer = String(name ?? "")
     .replace(/\p{C}/gu, "")
     .slice(0, 80)
-  if (issuer) parts.push(`certificate issued by ${issuer}`)
   const expires = new Date(certificate?.valid_to ?? Number.NaN)
   if (!Number.isNaN(expires.getTime()))
     parts.push(
       `${expires.getTime() < Date.now() ? "expired" : "expires"} ${expires.toISOString().slice(0, 10)}`,
     )
   if (!socket.authorized) parts.push("not verified")
-  return parts.join(" · ")
+  return {
+    protocol: (socket.getProtocol() ?? "TLS").replace("TLSv", "TLS "),
+    ...(issuer && { issuer }),
+    certificate: parts,
+  }
 }
 
 // A proxy or server that never ends its head must not grow memory without bound.

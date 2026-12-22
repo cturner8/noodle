@@ -6,8 +6,6 @@ import { formatPhase, responseMetricRows, timingWaterfall } from "./format"
 
 // Every group starts its values in the same column.
 const LABEL_WIDTH = 11
-// Label, duration (8), their gaps, and a column before the scrollbar.
-const WATERFALL_RESERVED = LABEL_WIDTH + 11
 
 function eventColor(event: NetworkEvent, theme: ReturnType<typeof useTheme>) {
   if (event.type === "error") return theme.error
@@ -42,7 +40,15 @@ export function NetworkTab({
   const metricsRef = useRef<BoxRenderable>(null)
   // Bars appear once the panel has been measured.
   const [width, setWidth] = useState(0)
-  const track = Math.max(0, width - WATERFALL_RESERVED)
+  // Every row shares the widest duration, so all bars start together.
+  const durationWidth = Math.max(
+    8,
+    ...(response ? timingWaterfall(response, 0) : []).map((row) =>
+      row.ms === undefined ? 0 : formatPhase(row.ms).length,
+    ),
+  )
+  // The rest of the row: label, duration, two gaps, a column before the scrollbar.
+  const track = Math.max(0, width - LABEL_WIDTH - durationWidth - 3)
   const waterfall = response ? timingWaterfall(response, track) : []
   const measured = waterfall.filter((row) => row.ms !== undefined)
   const rows = events?.map((event, index) => (
@@ -124,7 +130,7 @@ export function NetworkTab({
                       <text
                         fg={theme.text}
                         wrapMode="none"
-                        style={{ minWidth: 8, flexShrink: 0 }}
+                        style={{ width: durationWidth, flexShrink: 0 }}
                       >
                         {formatPhase(ms)}
                       </text>

@@ -119,6 +119,18 @@ export function redactResponseHeaders(
   )
 }
 
+// A secret can also name the header, as an API key's header does.
+export function redactSentHeaders(
+  headers: Record<string, string>,
+  secretValues: readonly RedactionSecret[],
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(redactResponseHeaders(headers, secretValues)).map(
+      ([name, value]) => [redactKnownSecrets(name, secretValues), value],
+    ),
+  )
+}
+
 // The encoding is response header text, so it gets the same redaction.
 export function redactResponseTransfer(
   transfer: ResponseTransfer,

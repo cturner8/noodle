@@ -130,6 +130,7 @@ describe("NetworkTab layout", () => {
           response={{
             timeMs: Number.NaN,
             timings: {
+              connectMs: 3,
               ttfbMs: "85" as unknown as number,
               downloadMs: 1_234_567,
             },
@@ -143,6 +144,12 @@ describe("NetworkTab layout", () => {
       const text = view.captureCharFrame()
       expect(text).toContain("Time        not available · TTFB not available")
       expect(text).toMatch(/Download {4}1234567ms ━/)
+      const starts = text
+        .split("\n")
+        .map((line) => line.search(/[━─]/))
+        .filter((start) => start >= 0)
+      expect(starts.length).toBeGreaterThan(1)
+      expect(new Set(starts).size).toBe(1)
       expect(text).toMatch(/^0ms/m)
     } finally {
       await act(async () => view.renderer.destroy())

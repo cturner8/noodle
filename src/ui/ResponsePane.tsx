@@ -655,11 +655,12 @@ export function ResponsePane({
 
   const borderColor = focused ? theme.primary : theme.borderSubtle
 
-  const responseHeaders = isDone ? formatHeaders(state.response) : []
-  const sentHeaders =
-    isDone && state.response.sentHeaders
-      ? formatHeaders({ headers: state.response.sentHeaders })
-      : undefined
+  // Headers are known before a binary download ends, unlike its body.
+  const headerSource = isDone ? state.response : liveStream
+  const responseHeaders = headerSource ? formatHeaders(headerSource) : []
+  const sentHeaders = headerSource?.sentHeaders
+    ? formatHeaders({ headers: headerSource.sentHeaders })
+    : undefined
   const networkEvents =
     sendState.status === "sending"
       ? sendState.network
@@ -1166,7 +1167,8 @@ export function ResponsePane({
                   : undefined
               }
             />
-          ) : state.status === "sending" ? (
+          ) : state.status === "sending" &&
+            !(activeTab === "headers" && liveStream) ? (
             <box
               style={{
                 flexGrow: 1,
@@ -1507,7 +1509,7 @@ export function ResponsePane({
             ) : (
               <Tips />
             )
-          ) : state.status === "done" ? (
+          ) : headerSource ? (
             <scrollbox
               id="response-headers-scrollbox"
               ref={scrollRef}
@@ -1525,7 +1527,7 @@ export function ResponsePane({
               {sentHeaders ? (
                 <box style={{ flexDirection: "column", marginTop: 1 }}>
                   <text fg={theme.text}>
-                    {state.response.timings?.legs
+                    {isDone && state.response.timings?.legs
                       ? "Sent (final request)"
                       : "Sent"}
                   </text>

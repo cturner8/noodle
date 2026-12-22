@@ -126,8 +126,8 @@ describe("ResponsePane streaming", () => {
     expect(text).not.toContain("No cookies")
   })
 
-  it("shows received bytes for a non-text stream", async () => {
-    const text = await frame({
+  it("shows received bytes and headers for a non-text stream", async () => {
+    const state: SendState = {
       status: "sending",
       request,
       network: [],
@@ -137,9 +137,13 @@ describe("ResponsePane streaming", () => {
         headers: { "content-type": "application/octet-stream" },
         bytes: 10,
         truncated: false,
+        sentHeaders: { Host: "example.com" },
       },
-    })
-    expect(text).toContain("Receiving 10B")
+    }
+    expect(await frame(state)).toContain("Receiving 10B")
+    expect(await frame(state, "source", 100, "headers", 16)).toMatch(
+      /Received[\s\S]+octet-stream[\s\S]+Sent[\s\S]+Host +example\.com/,
+    )
   })
 
   it("warns when the stream stopped retaining bytes", async () => {
