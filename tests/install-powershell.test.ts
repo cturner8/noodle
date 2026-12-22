@@ -115,7 +115,13 @@ try {
     )
   })
   afterEach(async () => {
-    await rm(directory, { recursive: true, force: true })
+    // A just-exited PowerShell process can briefly keep the folder locked on Windows.
+    await rm(directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    })
   })
 
   async function run(environment: Record<string, string | undefined> = {}) {
