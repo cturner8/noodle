@@ -289,21 +289,21 @@ describe("ResponsePane streaming", () => {
     expect(text).toContain("302 12ms → 200 73ms")
     expect(text).toContain("Wire 1.1KB · Decoded 4.2KB · gzip 3.8:1")
     expect(text).toContain("GET example.com")
-    // Waterfall rows: label, right-aligned duration, then the bar at its
-    // offset on a track that fills the pane. Unmeasured phases share one line.
-    expect(text).toMatch(/│ Earlier {6}12ms ━{7}─{70} /)
-    expect(text).toMatch(/│ DNS {11}5ms ─{7}━{3}─{67} /)
-    expect(text).toMatch(/│ Connect {7}8ms ─{10}━{5}─{62} /)
-    expect(text).toMatch(/│ TLS not available /)
-    expect(text).toMatch(/│ Wait {9}60ms ─{15}━{36}─{26} /)
-    expect(text).toMatch(/│ Download {5}40ms ─{50}━{24}─{3} /)
+    // Waterfall rows: label, duration, then the bar at its offset on a
+    // track that fills the pane. Unmeasured phases have no row.
+    expect(text).toMatch(/│ Earlier {5}12ms {5}━{7}─{67} /)
+    expect(text).toMatch(/│ DNS {9}5ms {6}─{7}━{3}─{64} /)
+    expect(text).toMatch(/│ Connect {5}8ms {6}─{10}━{5}─{59} /)
+    expect(text).not.toMatch(/TLS|not available/)
+    expect(text).toMatch(/│ Wait {8}60ms {5}─{14}━{34}─{26} /)
+    expect(text).toMatch(/│ Download {4}40ms {5}─{48}━{23}─{3} /)
   })
 
   it("keeps waterfall labels and durations readable in narrow panes", async () => {
     const text = await frame(compressed, "source", 30, "network", 18)
-    expect(text).toMatch(/│ TLS not available /)
-    expect(text).toMatch(/│ Wait {9}60ms /)
-    expect(text).toMatch(/│ Download {5}40ms /)
+    expect(text).not.toMatch(/TLS|not available/)
+    expect(text).toMatch(/│ Wait {8}60ms /)
+    expect(text).toMatch(/│ Download {4}40ms /)
   })
 
   it("drops lower-priority header badges on narrow panes", async () => {

@@ -4,10 +4,10 @@ import { useRef, useState, type RefObject } from "react"
 import { useTheme } from "./theme"
 import { formatPhase, responseMetricRows, timingWaterfall } from "./format"
 
-// Label (8), duration (8), their gaps, and a column before the scrollbar.
-const WATERFALL_RESERVED = 19
-// Lines up summary values and event messages with durations such as "0.5ms".
+// Every group starts its values in the same column.
 const LABEL_WIDTH = 11
+// Label, duration (8), their gaps, and a column before the scrollbar.
+const WATERFALL_RESERVED = LABEL_WIDTH + 11
 
 function eventColor(event: NetworkEvent, theme: ReturnType<typeof useTheme>) {
   if (event.type === "error") return theme.error
@@ -44,9 +44,6 @@ export function NetworkTab({
   const track = Math.max(0, width - WATERFALL_RESERVED)
   const waterfall = response ? timingWaterfall(response, track) : []
   const measured = waterfall.filter((row) => row.ms !== undefined)
-  const unmeasured = waterfall
-    .filter((row) => row.ms === undefined)
-    .map((row) => row.label)
   const rows = events?.map((event, index) => (
     <box key={index} style={{ flexDirection: "row", gap: 1 }}>
       <text
@@ -119,7 +116,7 @@ export function NetworkTab({
                       <text
                         fg={theme.textMuted}
                         wrapMode="none"
-                        style={{ width: 8, flexShrink: 0 }}
+                        style={{ width: LABEL_WIDTH, flexShrink: 0 }}
                       >
                         {label}
                       </text>
@@ -128,7 +125,7 @@ export function NetworkTab({
                         wrapMode="none"
                         style={{ minWidth: 8, flexShrink: 0 }}
                       >
-                        {formatPhase(ms).padStart(8)}
+                        {formatPhase(ms)}
                       </text>
                       <text
                         fg={theme.borderSubtle}
@@ -147,11 +144,6 @@ export function NetworkTab({
                       </text>
                     </box>
                   ))}
-                  {unmeasured.length ? (
-                    <text fg={theme.textMuted}>
-                      {`${unmeasured.join(", ")} ${formatPhase(undefined)}`}
-                    </text>
-                  ) : null}
                 </box>
               ) : null}
             </box>

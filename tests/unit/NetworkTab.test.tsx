@@ -20,7 +20,7 @@ describe("NetworkTab waterfall", () => {
           }}
         />
       </ThemeProvider>,
-      { width: 99, height: 12 },
+      { width: 102, height: 12 },
     )
     const bars = async () => {
       // Layout reports the new size, then React redraws the bars with it.
@@ -42,14 +42,14 @@ describe("NetworkTab waterfall", () => {
     try {
       expect(await bars()).toEqual(expected(20))
       for (const [width, quarter] of [
-        [39, 5],
-        [139, 30],
+        [42, 5],
+        [142, 30],
       ] as const) {
         await act(async () => view.resize(width, 12))
         expect(await bars()).toEqual(expected(quarter))
       }
       // No room for bars: labels and durations stay.
-      await act(async () => view.resize(18, 12))
+      await act(async () => view.resize(21, 12))
       expect(await bars()).toEqual([undefined, undefined, undefined])
       expect(view.captureCharFrame()).toMatch(/Wait +50ms/)
     } finally {
@@ -91,15 +91,14 @@ describe("NetworkTab layout", () => {
         .captureCharFrame()
         .split("\n")
         .map((line) => line.replace(/ *[━─]+ *$/, "").trimEnd())
-      expect(lines.slice(0, 11)).toEqual([
+      expect(lines.slice(0, 10)).toEqual([
         "Time        15ms · TTFB 14ms",
         "Size        240B · not compressed",
         "",
         "Connect     0.9ms",
-        "TLS           3ms",
-        "Wait         10ms",
+        "TLS         3ms",
+        "Wait        10ms",
         "Download    0.4ms",
-        "DNS not available",
         "",
         "0ms         TLS verification disabled by request",
         "14ms        TLS custom CA bundle enabled",
@@ -143,7 +142,7 @@ describe("NetworkTab layout", () => {
       for (let i = 0; i < 3; i++) await act(async () => view.renderOnce())
       const text = view.captureCharFrame()
       expect(text).toContain("Time        not available · TTFB not available")
-      expect(text).toMatch(/Download 1234567ms ━/)
+      expect(text).toMatch(/Download {4}1234567ms ━/)
       expect(text).toMatch(/^0ms/m)
     } finally {
       await act(async () => view.renderer.destroy())

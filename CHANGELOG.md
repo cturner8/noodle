@@ -10,7 +10,7 @@ All notable changes to Noodle are documented in this file.
 - Show how much a compressed response saved. The response header, the Network tab, and timeline details show the received size, the decoded size, the encoding, and the ratio. Timeline rows add time to first byte and sizes when the pane is wide enough. Older timeline entries still load, without the new values.
 - `request run --json` and `collection run --json` add `timings` and `transfer` to each response, and `request run --headers` prints them in a `Transfer:` section.
 - Decode responses that use several content encodings at once, such as `gzip, br`.
-- Measure DNS lookup, TCP connect, and TLS handshake time for each exchange. The Network tab and timeline details show them as a waterfall with the wait and download time, `request run --headers` prints a `Phases:` line, and `--json` results fill `timings.dnsMs`, `connectMs`, and `tlsMs` for the final exchange and for each leg. A phase that did not happen on the request's own connection, such as on a reused connection or through a proxy, shows as "not available".
+- Measure DNS lookup, TCP connect, and TLS handshake time for each exchange. The Network tab and timeline details show them as a waterfall with the wait and download time, `request run --headers` prints a `Phases:` line, and `--json` results fill `timings.dnsMs`, `connectMs`, and `tlsMs` for the final exchange and for each leg. A phase that did not happen on the request's own connection, such as on a reused connection or through a proxy, has no row in the waterfall and shows as "not available" in the CLI.
 - The Network tab shows "TLS verification disabled" in the warning color.
 
 ### 🐞 Fixes
