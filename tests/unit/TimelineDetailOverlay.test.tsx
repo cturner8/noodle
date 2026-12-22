@@ -145,7 +145,7 @@ describe("TimelineDetailOverlay", () => {
     }
     expect(await view(metrics, "response")).toContain("1.1KB→4.2KB in 130ms")
     const current = await view(metrics, "network")
-    expect(current).toContain("TTFB 85ms · Download 40ms · Total 130ms")
+    expect(current).toContain("Time        130ms · TTFB 85ms")
     expect(current).toContain("Wire 1.1KB · Decoded 4.2KB · br 3.8:1")
     expect(current).toMatch(/TLS +20ms ─*━+─*/)
     expect(current).toMatch(/DNS, Connect not available/)

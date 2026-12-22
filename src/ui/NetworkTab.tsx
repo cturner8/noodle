@@ -2,31 +2,20 @@ import type { NetworkEvent, Response } from "../schema"
 import type { BoxRenderable, ScrollBoxRenderable } from "@opentui/core"
 import { useRef, useState, type RefObject } from "react"
 import { useTheme } from "./theme"
-import {
-  formatPhase,
-  responseMetricRows,
-  timingWaterfall,
-  type WaterfallRow,
-} from "./format"
+import { formatPhase, responseMetricRows, timingWaterfall } from "./format"
 
 // Label (8), duration (8), their gaps, and a column before the scrollbar.
 const WATERFALL_RESERVED = 19
-
-function phaseColor(
-  label: WaterfallRow["label"],
-  theme: ReturnType<typeof useTheme>,
-): string {
-  if (label === "DNS") return theme.info
-  if (label === "Connect") return theme.warning
-  if (label === "TLS") return theme.accent
-  if (label === "Wait") return theme.primary
-  if (label === "Download") return theme.success
-  return theme.textMuted
-}
+// Lines up summary values and event messages with durations such as "0.5ms".
+const LABEL_WIDTH = 11
 
 function eventColor(event: NetworkEvent, theme: ReturnType<typeof useTheme>) {
   if (event.type === "error") return theme.error
-  if (event.type === "redirect") return theme.warning
+  if (
+    event.type === "redirect" ||
+    event.message?.startsWith("TLS verification disabled")
+  )
+    return theme.warning
   if (event.type === "response" || event.type === "complete")
     return theme.success
   if (event.type === "request") return theme.primary
@@ -60,7 +49,11 @@ export function NetworkTab({
     .map((row) => row.label)
   const rows = events?.map((event, index) => (
     <box key={index} style={{ flexDirection: "row", gap: 1 }}>
-      <text fg={theme.textMuted} style={{ width: 7 }}>
+      <text
+        fg={theme.textMuted}
+        wrapMode="none"
+        style={{ width: LABEL_WIDTH, flexShrink: 0 }}
+      >
         {`${Math.round(event.timeMs)}ms`}
       </text>
       <text fg={eventColor(event, theme)}>{event.message}</text>
@@ -104,53 +97,62 @@ export function NetworkTab({
             >
               {metrics.map(({ label, value }) => (
                 <box key={label} style={{ flexDirection: "row", gap: 1 }}>
-                  <text fg={theme.textMuted} style={{ width: 8 }}>
-                    {label}
-                  </text>
-                  <text fg={theme.text}>{value}</text>
-                </box>
-              ))}
-              {measured.map(({ label, ms, offset, width }) => (
-                // Label and duration keep their columns; the bar takes the rest.
-                <box
-                  key={`phase-${label}`}
-                  style={{ flexDirection: "row", gap: 1 }}
-                >
                   <text
                     fg={theme.textMuted}
                     wrapMode="none"
-                    style={{ width: 8, flexShrink: 0 }}
+                    style={{ width: LABEL_WIDTH, flexShrink: 0 }}
                   >
                     {label}
                   </text>
-                  <text
-                    fg={theme.text}
-                    wrapMode="none"
-                    style={{ width: 8, flexShrink: 0 }}
-                  >
-                    {formatPhase(ms).padStart(8)}
-                  </text>
-                  <text
-                    fg={theme.borderSubtle}
-                    wrapMode="none"
-                    style={{
-                      flexGrow: 1,
-                      flexBasis: 0,
-                      minWidth: 0,
-                    }}
-                  >
-                    {"─".repeat(offset)}
-                    <span fg={phaseColor(label, theme)}>
-                      {"━".repeat(width)}
-                    </span>
-                    {"─".repeat(track - offset - width)}
-                  </text>
+                  <text fg={theme.textMuted}>{value}</text>
                 </box>
               ))}
-              {unmeasured.length ? (
-                <text fg={theme.textMuted}>
-                  {`${unmeasured.join(", ")} ${formatPhase(undefined)}`}
-                </text>
+              {waterfall.length ? (
+                <box style={{ flexDirection: "column", marginTop: 1 }}>
+                  {measured.map(({ label, ms, offset, width }, index) => (
+                    // Label and duration keep their columns; the bar takes the rest.
+                    // Two alternating colors differ in every theme; five do not.
+                    <box
+                      key={`phase-${label}`}
+                      style={{ flexDirection: "row", gap: 1 }}
+                    >
+                      <text
+                        fg={theme.textMuted}
+                        wrapMode="none"
+                        style={{ width: 8, flexShrink: 0 }}
+                      >
+                        {label}
+                      </text>
+                      <text
+                        fg={theme.text}
+                        wrapMode="none"
+                        style={{ minWidth: 8, flexShrink: 0 }}
+                      >
+                        {formatPhase(ms).padStart(8)}
+                      </text>
+                      <text
+                        fg={theme.borderSubtle}
+                        wrapMode="none"
+                        style={{
+                          flexGrow: 1,
+                          flexBasis: 0,
+                          minWidth: 0,
+                        }}
+                      >
+                        {"─".repeat(offset)}
+                        <span fg={index % 2 ? theme.success : theme.info}>
+                          {"━".repeat(width)}
+                        </span>
+                        {"─".repeat(track - offset - width)}
+                      </text>
+                    </box>
+                  ))}
+                  {unmeasured.length ? (
+                    <text fg={theme.textMuted}>
+                      {`${unmeasured.join(", ")} ${formatPhase(undefined)}`}
+                    </text>
+                  ) : null}
+                </box>
               ) : null}
             </box>
           ) : null}

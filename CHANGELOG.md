@@ -11,6 +11,7 @@ All notable changes to Noodle are documented in this file.
 - `request run --json` and `collection run --json` add `timings` and `transfer` to each response, and `request run --headers` prints them in a `Transfer:` section.
 - Decode responses that use several content encodings at once, such as `gzip, br`.
 - Measure DNS lookup, TCP connect, and TLS handshake time for each exchange. The Network tab and timeline details show them as a waterfall with the wait and download time, `request run --headers` prints a `Phases:` line, and `--json` results fill `timings.dnsMs`, `connectMs`, and `tlsMs` for the final exchange and for each leg. A phase that did not happen on the request's own connection, such as on a reused connection or through a proxy, shows as "not available".
+- The Network tab shows "TLS verification disabled" in the warning color.
 
 ### 🐞 Fixes
 

@@ -285,7 +285,7 @@ describe("ResponsePane streaming", () => {
 
   it("summarizes timings and sizes in the Network tab", async () => {
     const text = await frame(compressed, "source", 100, "network", 18)
-    expect(text).toContain("TTFB 85ms · Download 40ms · Total 130ms")
+    expect(text).toContain("Time        130ms · TTFB 85ms")
     expect(text).toContain("302 12ms → 200 73ms")
     expect(text).toContain("Wire 1.1KB · Decoded 4.2KB · gzip 3.8:1")
     expect(text).toContain("GET example.com")

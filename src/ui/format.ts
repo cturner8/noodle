@@ -73,7 +73,7 @@ export function responseMetricRows({
   if (timings) {
     rows.push({
       label: "Time",
-      value: `TTFB ${ms(timings.ttfbMs)} · Download ${ms(timings.downloadMs)} · Total ${ms(timeMs)}`,
+      value: `${ms(timeMs)} · TTFB ${ms(timings.ttfbMs)}`,
     })
     if (timings.legs)
       rows.push({
@@ -97,13 +97,16 @@ export function responseMetricRows({
 
 // A measured phase never reads as 0; an unmeasured one says so.
 export function formatPhase(ms: number | undefined): string {
-  if (ms === undefined) return "not available"
-  return ms < 1 ? "<1ms" : `${Math.round(ms)}ms`
+  // History files are not validated; a bad value counts as unmeasured.
+  if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0)
+    return "not available"
+  // One decimal below 10ms, so equal labels mean equal waterfall bars.
+  return ms < 0.1 ? "<0.1ms" : `${Number(ms.toFixed(ms < 10 ? 1 : 0))}ms`
 }
 
-// Connection phases of the final exchange, for one-line output.
+// Measured phases of the final exchange, for one-line output.
 export function formatConnectionPhases(timings: ResponseTimings): string {
-  return `DNS ${formatPhase(timings.dnsMs)} · Connect ${formatPhase(timings.connectMs)} · TLS ${formatPhase(timings.tlsMs)}`
+  return `DNS ${formatPhase(timings.dnsMs)} · Connect ${formatPhase(timings.connectMs)} · TLS ${formatPhase(timings.tlsMs)} · Download ${formatPhase(timings.downloadMs)}`
 }
 
 export interface WaterfallRow {
