@@ -1,4 +1,3 @@
-import { setTimeout as delay } from "node:timers/promises"
 import { existsSync } from "node:fs"
 import {
   mkdir,
@@ -1438,7 +1437,7 @@ export async function collectionRun(
               : stopped
           if (!skipReason && delayMs > 0 && results.length > 0) {
             try {
-              await delay(delayMs, undefined, { signal })
+              await delay(delayMs, signal)
             } catch (error) {
               if (!signal?.aborted) throw error
               stopped = "cancelled"
@@ -2113,4 +2112,21 @@ export async function secretDelete(
       return { environment: name, key, deleted }
     },
   )
+}
+
+// The global timer, unlike node:timers/promises, is covered by fake timers on
+// every supported Bun version.
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted()
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(signal!.reason)
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener("abort", onAbort, { once: true })
+  })
 }
