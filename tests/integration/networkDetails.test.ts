@@ -127,10 +127,43 @@ describe("network details", () => {
     )
     expect(messages(response.network, "redirect")).toEqual([
       `307 -> http://127.0.0.1:${port}/away`,
-      `302 -> http://127.0.0.1:${target}/final · POST became GET · body dropped · removed authorization`,
+      `302 -> http://127.0.0.1:${target}/final · POST became GET · body dropped · removed authorization, content-type`,
     ])
     expect(JSON.stringify(response.network)).not.toContain("bearer-secret")
     expect(response.sentHeaders).not.toHaveProperty("Authorization")
+
+    const sameOrigin = serve((req) =>
+      new URL(req.url).pathname === "/start"
+        ? new Response(null, { status: 302, headers: { location: "/end" } })
+        : new Response("ok"),
+    )
+    const stayed = await send(
+      request(`http://127.0.0.1:${sameOrigin}/start`, {
+        method: "POST",
+        bodyType: "json",
+        body: "{}",
+      }),
+    )
+    expect(messages(stayed.network, "redirect")).toEqual([
+      `302 -> http://127.0.0.1:${sameOrigin}/end · POST became GET · body dropped · removed content-type`,
+    ])
+  })
+
+  it("sends requests when an unrelated secret holds another kind of URL", async () => {
+    const port = serve(() => new Response("ok"))
+    const result = await executeRequestLifecycle({
+      request: request(`http://127.0.0.1:${port}/`),
+      runScope: new RunScope(),
+      environment: {
+        name: "test",
+        vars: { DB: "postgres://user:pass@127.0.0.1/app" },
+        secretVars: { DB: "keychain" },
+      },
+    })
+    if (result.status !== "done") throw new Error(result.status)
+    expect(messages(result.response.network, "connection")).toEqual([
+      `Connected to 127.0.0.1:${port}`,
+    ])
   })
 
   it("hides secrets in sent headers from the UI and history", async () => {

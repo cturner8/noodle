@@ -803,6 +803,7 @@ export async function sendPrepared(
       res.status === 303 ||
       ((res.status === 301 || res.status === 302) &&
         currentInit.method === "POST")
+    const previousHeaders = [...new Headers(currentInit.headers).keys()]
     if (previousUrl.origin !== nextUrl.origin) {
       if (!allowCrossOriginRedirects) {
         throw networkFailure(
@@ -853,10 +854,6 @@ export async function sendPrepared(
           knownSensitiveValues,
         ),
       )
-      const removed = [...new Headers(currentInit.headers).keys()].filter(
-        (name) => !keptHeaders.has(name),
-      )
-      if (removed.length) changes.push(`removed ${removed.join(", ")}`)
       currentInit = { ...currentInit, headers: keptHeaders }
     }
     currentUrl = nextUrl.toString()
@@ -876,6 +873,9 @@ export async function sendPrepared(
         headers: newHeaders,
       }
     }
+    const kept = new Headers(currentInit.headers)
+    const removed = previousHeaders.filter((name) => !kept.has(name))
+    if (removed.length) changes.push(`removed ${removed.join(", ")}`)
     recordNetworkEvent(
       network,
       start,
@@ -1188,8 +1188,12 @@ function isSecretHost(
   const { hostname } = new URL(url)
   return knownSensitiveValues.some((secret) => {
     const value = (typeof secret === "string" ? secret : secret.value).trim()
-    const secretUrl = value && withDefaultHttpsScheme(value)
-    return URL.canParse(secretUrl) && new URL(secretUrl).hostname === hostname
+    const secretUrl = URL.parse(
+      /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`,
+    )
+    return (
+      secretUrl?.hostname === hostname && /^https?:$/.test(secretUrl.protocol)
+    )
   })
 }
 
