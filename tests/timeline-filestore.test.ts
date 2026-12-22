@@ -131,7 +131,7 @@ describe("loadTimeline", () => {
     const { join } = await import("node:path")
     await mkdir(join(dir, ".timeline"), { recursive: true })
     await writeFile(join(dir, ".timeline", "bad.yml"), "{: invalid", "utf8")
-    expect(loadTimeline(dir, "bad")).rejects.toThrow(
+    await expect(loadTimeline(dir, "bad")).rejects.toThrow(
       "filestore.loadTimeline: failed to load timeline",
     )
   })
@@ -401,7 +401,7 @@ describe("saveTimelineEntry", () => {
       1,
     )
     await saveTimelineEntry(dir, "evict", makeEntry({ timestamp: 2 }), 1)
-    expect(
+    await expect(
       loadTimelineBody(dir, "evict", first.request.bodyRef!),
     ).rejects.toThrow()
   })
