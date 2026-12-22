@@ -204,10 +204,16 @@ describe("TLS loopback integration", () => {
 
   it("leaves out the certificate issuer when the host is secret", async () => {
     const url = `https://localhost:${tlsServer.port}`
+    const live: string[] = []
     const response = await send(request(url), {
       tlsPolicy: tlsPolicy(undefined, true),
       knownSensitiveValues: [`${url}/T000`],
+      onNetworkEvent: (network) => {
+        live.push(JSON.stringify(network))
+      },
     })
+    expect(live.join()).toContain("not verified")
+    expect(live.join()).not.toContain("issued by")
     expect(
       response.network?.filter((event) => event.type === "tls").at(-1)?.message,
     ).toMatch(/^TLS 1\.3 · expires \d{4}-\d\d-\d\d · not verified$/)

@@ -119,14 +119,26 @@ export function redactResponseHeaders(
   )
 }
 
-// A secret can also name the header, as an API key's header does.
+// A secret can also name the header, as an API key's header does. Transports
+// change the case of names, so names match in any case.
 export function redactSentHeaders(
   headers: Record<string, string>,
   secretValues: readonly RedactionSecret[],
 ): Record<string, string> {
+  const nameSecrets = secretValues.map((secret) =>
+    typeof secret === "string"
+      ? secret.toLowerCase()
+      : { ...secret, value: secret.value.toLowerCase() },
+  )
   return Object.fromEntries(
     Object.entries(redactResponseHeaders(headers, secretValues)).map(
-      ([name, value]) => [redactKnownSecrets(name, secretValues), value],
+      ([name, value]) => {
+        const lower = name.toLowerCase()
+        return [
+          redactKnownSecrets(lower, nameSecrets) === lower ? name : REDACTED,
+          value,
+        ]
+      },
     ),
   )
 }
