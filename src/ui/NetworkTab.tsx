@@ -1,6 +1,6 @@
 import type { NetworkEvent, Response } from "../schema"
-import type { ScrollBoxRenderable } from "@opentui/core"
-import type { RefObject } from "react"
+import type { BoxRenderable, ScrollBoxRenderable } from "@opentui/core"
+import { useRef, useState, type RefObject } from "react"
 import { useTheme } from "./theme"
 import {
   formatPhase,
@@ -9,7 +9,8 @@ import {
   type WaterfallRow,
 } from "./format"
 
-const WATERFALL_TRACK = 24
+// Label (8), duration (8), their gaps, and a column before the scrollbar.
+const WATERFALL_RESERVED = 19
 
 function phaseColor(
   label: WaterfallRow["label"],
@@ -48,7 +49,15 @@ export function NetworkTab({
 }) {
   const theme = useTheme()
   const metrics = response ? responseMetricRows(response) : []
-  const waterfall = response ? timingWaterfall(response, WATERFALL_TRACK) : []
+  const metricsRef = useRef<BoxRenderable>(null)
+  // Bars appear once the panel has been measured.
+  const [width, setWidth] = useState(0)
+  const track = Math.max(0, width - WATERFALL_RESERVED)
+  const waterfall = response ? timingWaterfall(response, track) : []
+  const measured = waterfall.filter((row) => row.ms !== undefined)
+  const unmeasured = waterfall
+    .filter((row) => row.ms === undefined)
+    .map((row) => row.label)
   const rows = events?.map((event, index) => (
     <box key={index} style={{ flexDirection: "row", gap: 1 }}>
       <text fg={theme.textMuted} style={{ width: 7 }}>
@@ -88,7 +97,11 @@ export function NetworkTab({
           }}
         >
           {metrics.length ? (
-            <box style={{ flexDirection: "column", marginBottom: 1 }}>
+            <box
+              ref={metricsRef}
+              onSizeChange={() => setWidth(metricsRef.current?.width ?? 0)}
+              style={{ flexDirection: "column", marginBottom: 1 }}
+            >
               {metrics.map(({ label, value }) => (
                 <box key={label} style={{ flexDirection: "row", gap: 1 }}>
                   <text fg={theme.textMuted} style={{ width: 8 }}>
@@ -97,8 +110,8 @@ export function NetworkTab({
                   <text fg={theme.text}>{value}</text>
                 </box>
               ))}
-              {waterfall.map(({ label, ms, offset, width }) => (
-                // Label and duration keep their columns; a narrow pane clips the bar.
+              {measured.map(({ label, ms, offset, width }) => (
+                // Label and duration keep their columns; the bar takes the rest.
                 <box
                   key={`phase-${label}`}
                   style={{ flexDirection: "row", gap: 1 }}
@@ -111,25 +124,34 @@ export function NetworkTab({
                     {label}
                   </text>
                   <text
-                    fg={ms === undefined ? theme.textMuted : theme.text}
+                    fg={theme.text}
                     wrapMode="none"
-                    style={{ width: 13, flexShrink: 0 }}
+                    style={{ width: 8, flexShrink: 0 }}
                   >
-                    {formatPhase(ms)}
+                    {formatPhase(ms).padStart(8)}
                   </text>
                   <text
-                    fg={phaseColor(label, theme)}
+                    fg={theme.borderSubtle}
                     wrapMode="none"
                     style={{
-                      width: WATERFALL_TRACK,
-                      flexShrink: 1,
+                      flexGrow: 1,
+                      flexBasis: 0,
                       minWidth: 0,
                     }}
                   >
-                    {" ".repeat(offset) + "█".repeat(width)}
+                    {"─".repeat(offset)}
+                    <span fg={phaseColor(label, theme)}>
+                      {"━".repeat(width)}
+                    </span>
+                    {"─".repeat(track - offset - width)}
                   </text>
                 </box>
               ))}
+              {unmeasured.length ? (
+                <text fg={theme.textMuted}>
+                  {`${unmeasured.join(", ")} ${formatPhase(undefined)}`}
+                </text>
+              ) : null}
             </box>
           ) : null}
           {rows}

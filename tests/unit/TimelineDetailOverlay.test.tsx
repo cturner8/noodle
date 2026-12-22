@@ -132,6 +132,8 @@ describe("TimelineDetailOverlay", () => {
       if (tab === "network") {
         await act(async () => h.host.press("right"))
         await act(async () => h.renderOnce())
+        // The waterfall draws its bars after the panel is measured.
+        await act(async () => h.renderOnce())
       }
       const text = h.captureCharFrame()
       h.cleanup()
@@ -145,8 +147,8 @@ describe("TimelineDetailOverlay", () => {
     const current = await view(metrics, "network")
     expect(current).toContain("TTFB 85ms · Download 40ms · Total 130ms")
     expect(current).toContain("Wire 1.1KB · Decoded 4.2KB · br 3.8:1")
-    expect(current).toMatch(/TLS +20ms +█+/)
-    expect(current).toMatch(/DNS +not available/)
+    expect(current).toMatch(/TLS +20ms ─*━+─*/)
+    expect(current).toMatch(/DNS, Connect not available/)
     expect(await view({}, "response")).toContain("4.2KB in 130ms")
     const older = await view({}, "network")
     expect(older).toContain("GET example.com")

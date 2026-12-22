@@ -258,7 +258,8 @@ server text: redact it with `redactResponseTransfer()` before persistence or
 output. `src/ui/format.ts` owns the shared formatting: `responseMetricRows()` for
 `NetworkTab` and `request run --headers`, `formatTransferSize()` for the response
 header, timeline details, and timeline rows, `timingWaterfall()` for the
-`NetworkTab` waterfall (also shown in timeline details), and
+`NetworkTab` waterfall (also shown in timeline details; bars fill the measured
+panel width and unmeasured phases share one "not available" line below), and
 `formatConnectionPhases()` for the `request run --headers` `Phases:` line.
 Narrow headers drop the encoding and ratio, then the wire size; narrow timeline
 rows drop sizes, then TTFB.
