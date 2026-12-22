@@ -505,6 +505,28 @@ describe("buildDetailRequestHeaders", () => {
     ])
   })
 
+  it("adds the headers Noodle sent on its own", () => {
+    expect(
+      buildDetailRequestHeaders(
+        { type: "bearer", token: "secret12345" },
+        { "X-Mine": { value: "1", enabled: true } },
+        {
+          authorization: "[REDACTED]",
+          "x-mine": "1",
+          Host: "api.example.com",
+          Accept: "*/*",
+        },
+      ),
+    ).toEqual([
+      { key: "Authorization", value: "Bearer ••••••••" },
+      { key: "X-Mine", value: "1" },
+      { key: "Accept", value: "*/*" },
+      { key: "Host", value: "api.example.com" },
+    ])
+    // A damaged history file can hold null.
+    expect(buildDetailRequestHeaders(undefined, {}, null)).toEqual([])
+  })
+
   it("includes masked auth header and filters matching raw header (basic)", () => {
     const headers = buildDetailRequestHeaders(
       { type: "basic", user: "alice", pass: "s3cret" },

@@ -656,6 +656,10 @@ export function ResponsePane({
   const borderColor = focused ? theme.primary : theme.borderSubtle
 
   const responseHeaders = isDone ? formatHeaders(state.response) : []
+  const sentHeaders =
+    isDone && state.response.sentHeaders
+      ? formatHeaders({ headers: state.response.sentHeaders })
+      : undefined
   const networkEvents =
     sendState.status === "sending"
       ? sendState.network
@@ -1516,7 +1520,18 @@ export function ResponsePane({
               }}
               style={{ flexGrow: 1, minHeight: 0, flexBasis: 0 }}
             >
+              {sentHeaders ? <text fg={theme.text}>Received</text> : null}
               <HeaderTable entries={responseHeaders} theme={theme} />
+              {sentHeaders ? (
+                <box style={{ flexDirection: "column", marginTop: 1 }}>
+                  <text fg={theme.text}>
+                    {state.response.timings?.legs
+                      ? "Sent (final request)"
+                      : "Sent"}
+                  </text>
+                  <HeaderTable entries={sentHeaders} theme={theme} />
+                </box>
+              ) : null}
             </scrollbox>
           ) : state.status === "error" ? (
             <text fg={theme.textMuted}>No response headers available.</text>

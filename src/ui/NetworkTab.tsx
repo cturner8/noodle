@@ -13,7 +13,8 @@ function eventColor(event: NetworkEvent, theme: ReturnType<typeof useTheme>) {
   if (event.type === "error") return theme.error
   if (
     event.type === "redirect" ||
-    event.message?.startsWith("TLS verification disabled")
+    event.message?.startsWith("TLS verification disabled") ||
+    (event.type === "tls" && event.message?.endsWith("not verified"))
   )
     return theme.warning
   if (event.type === "response" || event.type === "complete")

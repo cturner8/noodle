@@ -39,7 +39,7 @@ async function frame(
   state: SendState,
   bodyView: "source" | "visual" = "source",
   width = 100,
-  initialTab?: "cookies" | "network",
+  initialTab?: "cookies" | "network" | "headers",
   height = 14,
 ) {
   const { keymap, cleanup } = createTestKeymap()
@@ -304,6 +304,43 @@ describe("ResponsePane streaming", () => {
     expect(text).not.toMatch(/TLS|not available/)
     expect(text).toMatch(/│ Wait {8}60ms /)
     expect(text).toMatch(/│ Download {4}40ms /)
+  })
+
+  it("lists sent headers below the received ones", async () => {
+    const withSent = {
+      ...compressed,
+      response: {
+        ...compressed.response,
+        sentHeaders: { Host: "example.com", Authorization: "[REDACTED]" },
+      },
+    }
+    expect(await frame(withSent, "source", 100, "headers", 16)).toMatch(
+      /Received[\s\S]+content-type[\s\S]+Sent \(final request\)[\s\S]+Authorization +\[REDACTED\][\s\S]+Host +example\.com/,
+    )
+    expect(await frame(compressed, "source", 100, "headers", 16)).not.toMatch(
+      /Received|Sent/,
+    )
+    const live = await frame(
+      {
+        status: "sending",
+        request,
+        network: [],
+        stream: {
+          status: 200,
+          statusText: "OK",
+          headers: { "content-type": "text/plain" },
+          bytes: 4,
+          text: "live",
+          truncated: false,
+          sentHeaders: { Host: "example.com" },
+        },
+      },
+      "source",
+      100,
+      "headers",
+      16,
+    )
+    expect(live).toMatch(/Received[\s\S]+Sent[\s\S]+Host +example\.com/)
   })
 
   it("drops lower-priority header badges on narrow panes", async () => {

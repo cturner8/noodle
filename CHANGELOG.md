@@ -12,6 +12,9 @@ All notable changes to Noodle are documented in this file.
 - Decode responses that use several content encodings at once, such as `gzip, br`.
 - Measure DNS lookup, TCP connect, and TLS handshake time for each exchange. The Network tab and timeline details show them as a waterfall with the wait and download time, `request run --headers` prints a `Phases:` line, and `--json` results fill `timings.dnsMs`, `connectMs`, and `tlsMs` for the final exchange and for each leg. A phase that did not happen on the request's own connection, such as on a reused connection or through a proxy, has no row in the waterfall and shows as "not available" in the CLI.
 - The Network tab shows "TLS verification disabled" in the warning color.
+- Failed requests say why, such as connection refused, host not found, or an expired certificate, instead of only "fetch failed".
+- The Network tab shows the IP address each request used, whether the connection was reused, and the TLS version with the certificate issuer and expiry date. Redirects list the method change, dropped body, and removed headers.
+- The Headers tab lists the headers that were sent, including the ones Noodle adds, with secrets hidden. Timeline entries keep them too.
 
 ### 🐞 Fixes
 

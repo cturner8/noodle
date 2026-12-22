@@ -217,6 +217,16 @@ describe("NTLM loopback", () => {
       { status: 200, ttfbMs: expect.any(Number) },
     ])
     expect(result.timings).not.toHaveProperty("connectMs")
+    expect(
+      result.network
+        ?.filter((event) => event.type === "connection")
+        .map((event) => event.message),
+    ).toEqual([
+      `Connected to 127.0.0.1:${port}`,
+      `Reused connection to 127.0.0.1:${port}`,
+      `Reused connection to 127.0.0.1:${port}`,
+    ])
+    expect(result.sentHeaders).toMatchObject({ host: `127.0.0.1:${port}` })
     expect(signatures).toEqual(["NTLMSSP\0", "NTLMSSP\0"])
     expect(messageTypes).toEqual([1, 3])
     expect(sockets.size).toBe(1)

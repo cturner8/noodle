@@ -160,6 +160,16 @@ describe("TLS loopback integration", () => {
       tlsPolicy: tlsPolicy(undefined, true),
     })
     expect(response.body).toBe("secure")
+    expect(
+      response.network
+        ?.filter((event) => event.type === "tls")
+        .map((event) => event.message),
+    ).toEqual([
+      "TLS verification disabled by --insecure",
+      expect.stringMatching(
+        /^TLS 1\.3 · certificate issued by .+ · expires \d{4}-\d\d-\d\d · not verified$/,
+      ),
+    ])
   })
 
   it("uses an encrypted client key for mTLS and rejects missing credentials", async () => {
@@ -207,6 +217,14 @@ describe("TLS loopback integration", () => {
     )
     expect(response.body).toBe("secure")
     expect(proxy.connections()).toBeGreaterThan(0)
+    // The TLS session is the target's; the proxy's own address stays out.
+    const details = response.network
+      ?.filter((event) => ["connection", "tls"].includes(event.type))
+      .map((event) => event.message)
+      .slice(-2)
+    expect(details?.[0]).toBe("Connected through the proxy")
+    expect(details?.[1]).toMatch(/^TLS 1\.3 · certificate issued by /)
+    expect(details?.[1]).not.toContain("not verified")
   })
 })
 

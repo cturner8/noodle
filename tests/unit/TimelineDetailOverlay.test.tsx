@@ -155,6 +155,45 @@ describe("TimelineDetailOverlay", () => {
     expect(older).not.toMatch(/TTFB|Wire|not available/)
   })
 
+  it("lists the user's headers before added ones, and only for the same request", async () => {
+    const view = async (legs?: { status: number; ttfbMs: number }[]) => {
+      const entry = makeEntry({
+        response: {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          body: "",
+          timeMs: 5,
+          size: 0,
+          timings: { ttfbMs: 4, downloadMs: 1, ...(legs && { legs }) },
+          sentHeaders: {
+            Accept: "*/*",
+            "Accept-Encoding": "gzip",
+            Connection: "keep-alive",
+            Host: "api.example.com",
+            "User-Agent": "Bun",
+            "X-Mine": "1",
+          },
+        },
+      })
+      entry.request.headers = { "X-Mine": { value: "1", enabled: true } }
+      const h = await renderOverlay(entry, () => {}, true, {
+        initialTab: "request",
+      })
+      await act(async () => h.renderOnce())
+      const text = h.captureCharFrame()
+      h.cleanup()
+      return text
+    }
+    expect(await view()).toMatch(/X-Mine +1[\s\S]+Accept +\*\/\*/)
+    const redirected = await view([
+      { status: 302, ttfbMs: 1 },
+      { status: 200, ttfbMs: 3 },
+    ])
+    expect(redirected).toMatch(/X-Mine +1/)
+    expect(redirected).not.toContain("*/*")
+  })
+
   it("shows cancellation alongside a retained HTTP response", async () => {
     const h = await renderOverlay(
       makeEntry({

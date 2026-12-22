@@ -286,7 +286,18 @@ afterwards. Followed redirect bodies are cancelled, which closes their
 connection. A phase is set only when it happened on this exchange's own
 connection: reused connections have none, an IP literal has no DNS, HTTP has no
 TLS, and through a proxy only the target TLS handshake is kept. Never write 0
-for an unmeasured phase; displays say "not available". Tests that stub the
+for an unmeasured phase: the waterfall omits it and the CLI says "not available". Each exchange reports
+its connection through `onSend` just before it is written: a `connection`
+Network event (`Connected to <ip>:<port>` or `Reused connection ...`; through a
+proxy only "through the proxy", never the proxy's address), a `tls` event with
+the version, issuer, and expiry (server text, stripped of control characters),
+and the final exchange's exact headers as `response.sentHeaders`. Those headers
+are redacted in the lifecycle and again in timeline entries; the Headers tab
+shows them under Sent (also live), and timeline request details list the ones
+Noodle set itself after the user's, unless `timings.legs` shows that they belong
+to a later exchange. `connectionFailure.ts` explains failures from error codes only; never
+print a raw transport message. Redirect events list the method change, dropped
+body, and removed header names. Tests that stub the
 network replace `transport.fetch`, not `globalThis.fetch`.
 
 `sendPrepared` reads bodies with a stream reader and reports `onBodyProgress`

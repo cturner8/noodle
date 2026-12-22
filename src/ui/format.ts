@@ -180,7 +180,7 @@ export interface HeaderEntry {
   value: string
 }
 
-export function formatHeaders(res: Response): HeaderEntry[] {
+export function formatHeaders(res: Pick<Response, "headers">): HeaderEntry[] {
   const entries = Object.entries(res.headers)
   entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   return entries.map(([key, value]) => ({ key, value }))

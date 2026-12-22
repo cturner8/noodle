@@ -301,6 +301,12 @@ export function buildTimelineEntry(
           status: response.status,
           statusText: redact(response.statusText),
           headers: redactResponseHeaders(response.headers, secretValues),
+          ...(response.sentHeaders && {
+            sentHeaders: redactResponseHeaders(
+              response.sentHeaders,
+              secretValues,
+            ),
+          }),
           ...(response.bodyKind === "binary"
             ? {
                 bodyKind: "binary" as const,
