@@ -291,17 +291,22 @@ export interface Collection extends ScriptFields {
   items: CollectionItem[]
 }
 
-export interface ResponseTimings {
+// Connection setup of one exchange. A phase is absent, never 0, when the
+// exchange reused a connection or the phase belongs to a proxy.
+export interface ConnectionPhases {
+  dnsMs?: number
+  connectMs?: number
+  tlsMs?: number
+}
+
+// The phases are the final exchange's.
+export interface ResponseTimings extends ConnectionPhases {
   // Send start to the final response headers, including redirects and auth.
   ttfbMs: number
   // Final response headers to the last body byte.
   downloadMs: number
-  // Not measured yet.
-  dnsMs?: number
-  connectMs?: number
-  tlsMs?: number
   // One entry per HTTP exchange, only when there was more than one.
-  legs?: { status: number; ttfbMs: number }[]
+  legs?: ({ status: number; ttfbMs: number } & ConnectionPhases)[]
 }
 
 export interface ResponseTransfer {

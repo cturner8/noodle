@@ -40,6 +40,7 @@ async function frame(
   bodyView: "source" | "visual" = "source",
   width = 100,
   initialTab?: "cookies" | "network",
+  height = 14,
 ) {
   const { keymap, cleanup } = createTestKeymap()
   keymap.setData("app.overlay", "none")
@@ -57,7 +58,7 @@ async function frame(
         />
       </ThemeProvider>
     </KeymapProvider>,
-    { width, height: 14 },
+    { width, height },
   )
   await render.renderOnce()
   await render.renderOnce()
@@ -245,9 +246,11 @@ describe("ResponsePane streaming", () => {
       timings: {
         ttfbMs: 85,
         downloadMs: 40,
+        dnsMs: 5,
+        connectMs: 8,
         legs: [
           { status: 302, ttfbMs: 12 },
-          { status: 200, ttfbMs: 73 },
+          { status: 200, ttfbMs: 73, dnsMs: 5, connectMs: 8 },
         ],
       },
       transfer: { wireBytes: 1126, decodedBytes: 4300, encoding: "gzip" },
@@ -281,11 +284,26 @@ describe("ResponsePane streaming", () => {
   })
 
   it("summarizes timings and sizes in the Network tab", async () => {
-    const text = await frame(compressed, "source", 100, "network")
+    const text = await frame(compressed, "source", 100, "network", 18)
     expect(text).toContain("TTFB 85ms · Download 40ms · Total 130ms")
     expect(text).toContain("302 12ms → 200 73ms")
     expect(text).toContain("Wire 1.1KB · Decoded 4.2KB · gzip 3.8:1")
     expect(text).toContain("GET example.com")
+    // Waterfall rows: label, duration, then the bar at its offset on a
+    // 24-column track.
+    expect(text).toMatch(/│ Earlier  12ms {10}██ /)
+    expect(text).toMatch(/│ DNS {6}5ms {13}█ /)
+    expect(text).toMatch(/│ Connect {2}8ms {14}█ /)
+    expect(text).toMatch(/│ TLS {6}not available {25}/)
+    expect(text).toMatch(/│ Wait {5}60ms {15}█{11} /)
+    expect(text).toMatch(/│ Download 40ms {26}█{7} /)
+  })
+
+  it("keeps waterfall labels and durations readable in narrow panes", async () => {
+    const text = await frame(compressed, "source", 30, "network", 18)
+    expect(text).toMatch(/│ TLS {6}not available /)
+    expect(text).toMatch(/│ Wait {5}60ms /)
+    expect(text).toMatch(/│ Download 40ms /)
   })
 
   it("drops lower-priority header badges on narrow panes", async () => {

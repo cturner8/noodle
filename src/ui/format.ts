@@ -1,4 +1,10 @@
-import type { BodyType, KvEntry, Response, ResponseTransfer } from "../schema"
+import type {
+  BodyType,
+  KvEntry,
+  Response,
+  ResponseTimings,
+  ResponseTransfer,
+} from "../schema"
 import { formatJson } from "../lang/formatJson"
 import type { Theme } from "./theme"
 import { stringWidth } from "bun"
@@ -87,6 +93,70 @@ export function responseMetricRows({
     })
   }
   return rows
+}
+
+// A measured phase never reads as 0; an unmeasured one says so.
+export function formatPhase(ms: number | undefined): string {
+  if (ms === undefined) return "not available"
+  return ms < 1 ? "<1ms" : `${Math.round(ms)}ms`
+}
+
+// Connection phases of the final exchange, for one-line output.
+export function formatConnectionPhases(timings: ResponseTimings): string {
+  return `DNS ${formatPhase(timings.dnsMs)} · Connect ${formatPhase(timings.connectMs)} · TLS ${formatPhase(timings.tlsMs)}`
+}
+
+export interface WaterfallRow {
+  label: "Earlier" | "DNS" | "Connect" | "TLS" | "Wait" | "Download"
+  // Absent when the phase was not measured.
+  ms?: number
+  // Bar position within the track, in columns.
+  offset: number
+  width: number
+}
+
+// Phases of the final exchange laid out on one time axis. Earlier covers the
+// exchanges before it (redirects and auth); Wait is the rest of its TTFB.
+export function timingWaterfall(
+  { timeMs, timings }: Pick<Response, "timeMs" | "timings">,
+  track: number,
+): WaterfallRow[] {
+  if (!timings) return []
+  // History files are not validated; a bad value counts as unmeasured.
+  const time = (ms: number | undefined) =>
+    ms !== undefined && Number.isFinite(ms) && ms >= 0 ? ms : undefined
+  const ttfbMs = time(timings.ttfbMs) ?? 0
+  const finalLeg = timings.legs?.at(-1)
+  const legTtfb = time(finalLeg?.ttfbMs) ?? ttfbMs
+  const dnsMs = time(timings.dnsMs)
+  const connectMs = time(timings.connectMs)
+  const tlsMs = time(timings.tlsMs)
+  const downloadMs = time(timings.downloadMs)
+  const setup = (dnsMs ?? 0) + (connectMs ?? 0) + (tlsMs ?? 0)
+  type Segment = [WaterfallRow["label"], number | undefined]
+  const earlier: Segment[] = finalLeg
+    ? [["Earlier", Math.max(0, ttfbMs - legTtfb)]]
+    : []
+  const segments: Segment[] = [
+    ...earlier,
+    ["DNS", dnsMs],
+    ["Connect", connectMs],
+    ["TLS", tlsMs],
+    ["Wait", Math.max(0, legTtfb - setup)],
+    ["Download", downloadMs],
+  ]
+  const total = Math.max(time(timeMs) ?? 0, ttfbMs + (downloadMs ?? 0))
+  const column = (ms: number) =>
+    total > 0 ? Math.round((ms / total) * track) : 0
+  const clamp = (value: number, min: number, max: number) =>
+    Math.max(min, Math.min(max, value))
+  let elapsed = 0
+  return segments.map(([label, ms]) => {
+    if (ms === undefined || track < 1) return { label, ms, offset: 0, width: 0 }
+    const offset = clamp(column(elapsed), 0, track - 1)
+    elapsed += ms
+    return { label, ms, offset, width: clamp(column(ms), 1, track - offset) }
+  })
 }
 
 export function statusColor(status: number, theme: Theme): string {

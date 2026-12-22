@@ -35,6 +35,14 @@ import { executor } from "../../src/requests"
 import { setSecretBackendForTests, type SecretBackend } from "../../src/secrets"
 import { setCookieJarStorageForTests } from "../../src/cookies"
 
+// Fake timers freeze the clock, so bound the wait by turns instead of time.
+async function yieldUntil(done: () => boolean, turns = 1000) {
+  for (let turn = 0; !done(); turn++) {
+    if (turn >= turns) throw new Error("Condition not reached")
+    await scheduler.yield()
+  }
+}
+
 let dir: string
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "noodle-automation-"))
@@ -891,9 +899,10 @@ capture:
         1000,
       )
       await firstSent.promise
-      await scheduler.yield()
+      // The delay timer starts after the first result settles; how many
+      // microtask turns that takes depends on the Bun version.
+      await yieldUntil(() => jest.getTimerCount() === 1)
       expect(sent).toEqual(["01-first"])
-      expect(jest.getTimerCount()).toBe(1)
 
       jest.advanceTimersByTime(999)
       await scheduler.yield()
@@ -901,8 +910,7 @@ capture:
 
       jest.advanceTimersByTime(1)
       await secondSent.promise
-      await scheduler.yield()
-      expect(jest.getTimerCount()).toBe(0)
+      await yieldUntil(() => jest.getTimerCount() === 0)
       expect((await pending).results.map((result) => result.id)).toEqual([
         "01-first",
         "02-second",

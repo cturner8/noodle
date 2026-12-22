@@ -206,9 +206,17 @@ describe("NTLM loopback", () => {
       decodedBytes: "authenticated".length,
       encoding: "x-gzip, identity",
     })
-    expect(result.timings?.legs?.map((leg) => leg.status)).toEqual([
-      401, 401, 200,
+    // Only the first exchange opened the connection; an IP literal has no DNS.
+    expect(result.timings?.legs).toEqual([
+      {
+        status: 401,
+        ttfbMs: expect.any(Number),
+        connectMs: expect.any(Number),
+      },
+      { status: 401, ttfbMs: expect.any(Number) },
+      { status: 200, ttfbMs: expect.any(Number) },
     ])
+    expect(result.timings).not.toHaveProperty("connectMs")
     expect(signatures).toEqual(["NTLMSSP\0", "NTLMSSP\0"])
     expect(messageTypes).toEqual([1, 3])
     expect(sockets.size).toBe(1)
@@ -243,6 +251,13 @@ describe("NTLM loopback", () => {
     )
 
     expect(result.status).toBe(200)
+    // DNS and connect would describe the proxy; a plain-HTTP target has no TLS.
+    expect(
+      result.timings?.legs?.filter(
+        (leg) => "dnsMs" in leg || "connectMs" in leg || "tlsMs" in leg,
+      ),
+    ).toEqual([])
+    expect(result.timings?.legs).toHaveLength(3)
     expect(messageTypes).toEqual([1, 3])
     expect(sockets.size).toBe(1)
     expect(proxy.connections()).toBe(1)
@@ -297,6 +312,11 @@ describe("NTLM loopback", () => {
     )
 
     expect(result.status).toBe(200)
+    expect(result.timings?.legs?.[0]).toMatchObject({
+      dnsMs: expect.any(Number),
+      connectMs: expect.any(Number),
+      tlsMs: expect.any(Number),
+    })
     expect(messageTypes).toEqual([1, 3])
     expect(sockets.size).toBe(1)
   })

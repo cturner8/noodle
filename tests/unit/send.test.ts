@@ -6,6 +6,7 @@ import {
   interpolatePathParams,
 } from "../../src/requests/send"
 import type { CollectionCookieJar } from "../../src/cookies"
+import { transport } from "../../src/requests/httpTransport"
 import { defaultOAuth1Auth, defaultOAuth2Auth } from "../../src/auth/defaults"
 import { executeRequestLifecycle } from "../../src/requestLifecycle"
 import { RunScope } from "../../src/runScope"
@@ -59,9 +60,9 @@ const failingBody = (read: () => Promise<unknown>) =>
 
 describe("send — environment substitution", () => {
   it("rejects unresolved variables before fetch without an environment", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     const fetchMock = mock(async () => new Response("ok"))
-    globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch
+    transport.fetch = fetchMock as unknown as typeof transport.fetch
     try {
       await expect(
         send(
@@ -72,30 +73,30 @@ describe("send — environment substitution", () => {
       ).rejects.toThrow('unresolved variable "TOKEN"')
       expect(fetchMock).not.toHaveBeenCalled()
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("still sends variable-free requests without an environment", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     const fetchMock = mock(async () => new Response("ok"))
-    globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch
+    transport.fetch = fetchMock as unknown as typeof transport.fetch
     try {
       await send(makeReq())
       expect(fetchMock).toHaveBeenCalledTimes(1)
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 })
 
 describe("send — redaction values", () => {
   it("reports prepared authorization values without changing the request", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     const sensitiveValues: string[] = []
-    globalThis.fetch = mock(
+    transport.fetch = mock(
       async () => new Response("ok"),
-    ) as unknown as typeof globalThis.fetch
+    ) as unknown as typeof transport.fetch
     try {
       await send(
         makeReq({ auth: { type: "basic", user: "ada", pass: "secret" } }),
@@ -105,18 +106,18 @@ describe("send — redaction values", () => {
       expect(sensitiveValues).toContain(`Basic ${encoded}`)
       expect(sensitiveValues).toContain(encoded)
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("reports OAuth 1 query and body credentials", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     const sensitiveValues: string[] = []
     const sent: { url: string; body: string }[] = []
-    globalThis.fetch = mock(async (url, init) => {
+    transport.fetch = mock(async (url, init) => {
       sent.push({ url: String(url), body: String(init?.body ?? "") })
       return new Response("ok")
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
     const auth = {
       ...defaultOAuth1Auth(),
       consumer_key: "consumer",
@@ -157,7 +158,7 @@ describe("send — redaction values", () => {
         )
       }
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 })
@@ -165,11 +166,11 @@ describe("send — redaction values", () => {
 describe("send — param deduplication", () => {
   it("params block replaces inline URL value for same key", async () => {
     let captured: string | undefined
-    const orig = globalThis.fetch
-    globalThis.fetch = mock(async (url: RequestInfo | URL) => {
+    const orig = transport.fetch
+    transport.fetch = mock(async (url: RequestInfo | URL) => {
       captured = url.toString()
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       const req = makeReq({
@@ -181,17 +182,17 @@ describe("send — param deduplication", () => {
       expect(parsed.searchParams.get("userId")).toBe("99")
       expect(parsed.searchParams.getAll("userId")).toEqual(["99"])
     } finally {
-      globalThis.fetch = orig
+      transport.fetch = orig
     }
   })
 
   it("replaces same-key inline param with multiple params block entries", async () => {
     let captured: string | undefined
-    const orig = globalThis.fetch
-    globalThis.fetch = mock(async (url: RequestInfo | URL) => {
+    const orig = transport.fetch
+    transport.fetch = mock(async (url: RequestInfo | URL) => {
       captured = url.toString()
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       const req = makeReq({
@@ -206,17 +207,17 @@ describe("send — param deduplication", () => {
       expect(parsed.searchParams.get("sort")).toBe("asc")
       expect(parsed.searchParams.getAll("id")).toEqual(["a", "b"])
     } finally {
-      globalThis.fetch = orig
+      transport.fetch = orig
     }
   })
 
   it("preserves param only in URL when not in params block", async () => {
     let captured: string | undefined
-    const orig = globalThis.fetch
-    globalThis.fetch = mock(async (url: RequestInfo | URL) => {
+    const orig = transport.fetch
+    transport.fetch = mock(async (url: RequestInfo | URL) => {
       captured = url.toString()
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       const req = makeReq({
@@ -227,17 +228,17 @@ describe("send — param deduplication", () => {
       const parsed = new URL(captured!)
       expect(parsed.searchParams.get("userId")).toBe("42")
     } finally {
-      globalThis.fetch = orig
+      transport.fetch = orig
     }
   })
 
   it("appends param only in params block when not in URL", async () => {
     let captured: string | undefined
-    const orig = globalThis.fetch
-    globalThis.fetch = mock(async (url: RequestInfo | URL) => {
+    const orig = transport.fetch
+    transport.fetch = mock(async (url: RequestInfo | URL) => {
       captured = url.toString()
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       const req = makeReq({
@@ -248,17 +249,17 @@ describe("send — param deduplication", () => {
       const parsed = new URL(captured!)
       expect(parsed.searchParams.get("userId")).toBe("42")
     } finally {
-      globalThis.fetch = orig
+      transport.fetch = orig
     }
   })
 
   it("supports multiple params with same key via array format", async () => {
     let captured: string | undefined
-    const orig = globalThis.fetch
-    globalThis.fetch = mock(async (url: RequestInfo | URL) => {
+    const orig = transport.fetch
+    transport.fetch = mock(async (url: RequestInfo | URL) => {
       captured = url.toString()
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       const req = makeReq({
@@ -275,7 +276,7 @@ describe("send — param deduplication", () => {
         "pending",
       ])
     } finally {
-      globalThis.fetch = orig
+      transport.fetch = orig
     }
   })
 })
@@ -290,14 +291,14 @@ describe("send — AWS SigV4", () => {
   }
 
   it("signs the final URL and exact JSON body", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     let capturedUrl = ""
     let capturedInit: RequestInit | undefined
-    globalThis.fetch = mock(async (url, init) => {
+    transport.fetch = mock(async (url, init) => {
       capturedUrl = url.toString()
       capturedInit = init
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       await send(
@@ -319,17 +320,17 @@ describe("send — AWS SigV4", () => {
       )
       expect(headers.get("x-amz-date")).not.toBeNull()
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("should substitute AWS auth fields before signing", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     let capturedInit: RequestInit | undefined
-    globalThis.fetch = mock(async (_url, init) => {
+    transport.fetch = mock(async (_url, init) => {
       capturedInit = init
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       await send(
@@ -365,15 +366,15 @@ describe("send — AWS SigV4", () => {
       expect(headers.get("authorization")).not.toContain("$")
       expect(headers.get("x-amz-security-token")).toBe("session-token")
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("re-signs same-origin redirects and stops signing cross-origin hops", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     const authorizations: Array<string | null> = []
     let calls = 0
-    globalThis.fetch = mock(async (_url, init) => {
+    transport.fetch = mock(async (_url, init) => {
       calls++
       authorizations.push(new Headers(init?.headers).get("authorization"))
       if (calls === 1) {
@@ -389,7 +390,7 @@ describe("send — AWS SigV4", () => {
         })
       }
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       await send(
@@ -400,17 +401,17 @@ describe("send — AWS SigV4", () => {
       expect(authorizations[0]).not.toBe(authorizations[1])
       expect(authorizations[2]).toBeNull()
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("rejects multipart before fetch", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     let calls = 0
-    globalThis.fetch = mock(async () => {
+    transport.fetch = mock(async () => {
       calls++
       return new Response("ok")
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       await expect(
@@ -425,7 +426,7 @@ describe("send — AWS SigV4", () => {
       ).rejects.toThrow("AWS SigV4 does not support multipart bodies")
       expect(calls).toBe(0)
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 })
@@ -668,12 +669,12 @@ describe("send — NTLMv2", () => {
 
 describe("send — inherited auth", () => {
   it("should substitute auth inherited from a folder before sending", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     let capturedInit: RequestInit | undefined
-    globalThis.fetch = mock(async (_url, init) => {
+    transport.fetch = mock(async (_url, init) => {
       capturedInit = init
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
     const collection: Collection = {
       id: "collection",
       name: "Collection",
@@ -707,7 +708,7 @@ describe("send — inherited auth", () => {
         "Bearer inherited-token",
       )
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 })
@@ -747,10 +748,10 @@ describe("send — network trace", () => {
   for (const phase of ["fetch", "body"] as const) {
     for (const withTransportSignal of [false, true]) {
       it(`aborts ${phase} using cancellationSignal ${withTransportSignal ? "with" : "without"} a transport signal`, async () => {
-        const originalFetch = globalThis.fetch
-        const transport = new AbortController()
+        const originalFetch = transport.fetch
+        const transportAbort = new AbortController()
         const cancellation = new AbortController()
-        globalThis.fetch = mock(async (_url, init) => {
+        transport.fetch = mock(async (_url, init) => {
           const interrupt = async () => {
             cancellation.abort()
             if (!init?.signal?.aborted)
@@ -759,32 +760,32 @@ describe("send — network trace", () => {
           }
           if (phase === "fetch") return interrupt()
           return failingBody(interrupt)
-        }) as unknown as typeof globalThis.fetch
+        }) as unknown as typeof transport.fetch
         try {
           await expect(
             send(makeReq(), {
-              signal: withTransportSignal ? transport.signal : undefined,
+              signal: withTransportSignal ? transportAbort.signal : undefined,
               cancellationSignal: cancellation.signal,
             }),
           ).rejects.toMatchObject({
             name: "AbortError",
             message: "Request cancelled",
           })
-          expect(transport.signal.aborted).toBe(false)
+          expect(transportAbort.signal.aborted).toBe(false)
         } finally {
-          globalThis.fetch = originalFetch
+          transport.fetch = originalFetch
         }
       })
     }
   }
 
   it("uses Bun-backed app proxy credentials without environment overrides", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     let proxy: string | undefined
-    globalThis.fetch = mock(async (_url, init) => {
+    transport.fetch = mock(async (_url, init) => {
       proxy = proxyUrl((init as BunFetchRequestInit).proxy)
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       await send(makeReq(), {
@@ -810,7 +811,7 @@ describe("send — network trace", () => {
 
       expect(proxy).toBe("http://bun-user:bun-password@proxy.test:8080/")
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
@@ -838,12 +839,12 @@ describe("send — network trace", () => {
   })
 
   it("passes the resolved proxy to fetch and reports the selected route", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     let proxy: string | undefined
-    globalThis.fetch = mock(async (_url, init) => {
+    transport.fetch = mock(async (_url, init) => {
       proxy = proxyUrl((init as BunFetchRequestInit).proxy)
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       const response = await send(makeReq(), {
@@ -864,15 +865,15 @@ describe("send — network trace", () => {
       ])
       expect(response.network?.[0]?.message).toBe("Proxy: global")
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("re-evaluates bypass rules for every redirect hop", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     const proxies: Array<string | undefined> = []
     let calls = 0
-    globalThis.fetch = mock(async (_url, init) => {
+    transport.fetch = mock(async (_url, init) => {
       proxies.push(proxyUrl((init as BunFetchRequestInit).proxy))
       calls++
       return calls === 1
@@ -881,7 +882,7 @@ describe("send — network trace", () => {
             headers: { location: "https://internal.test/next" },
           })
         : new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       const response = await send(
@@ -902,15 +903,15 @@ describe("send — network trace", () => {
           .map((event) => event.message),
       ).toEqual(["Proxy: global", "Proxy: bypassed"])
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("records request, response, body, and completion", async () => {
-    const originalFetch = globalThis.fetch
-    globalThis.fetch = mock(
+    const originalFetch = transport.fetch
+    transport.fetch = mock(
       async () => new Response("ok", { status: 200 }),
-    ) as unknown as typeof globalThis.fetch
+    ) as unknown as typeof transport.fetch
 
     try {
       const response = await send(
@@ -926,15 +927,15 @@ describe("send — network trace", () => {
         "GET https://api.example.com/users?...",
       )
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("reports each network event before the request settles", async () => {
-    const originalFetch = globalThis.fetch
-    globalThis.fetch = mock(
+    const originalFetch = transport.fetch
+    transport.fetch = mock(
       async () => new Response("ok", { status: 200 }),
-    ) as unknown as typeof globalThis.fetch
+    ) as unknown as typeof transport.fetch
 
     try {
       const snapshots: string[][] = []
@@ -949,14 +950,14 @@ describe("send — network trace", () => {
         ["request", "response", "body", "complete"],
       ])
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("records redirect hops", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     let calls = 0
-    globalThis.fetch = mock(async () => {
+    transport.fetch = mock(async () => {
       calls++
       if (calls === 1) {
         return new Response(null, {
@@ -965,7 +966,7 @@ describe("send — network trace", () => {
         })
       }
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       const response = await send(
@@ -984,20 +985,20 @@ describe("send — network trace", () => {
         "302 -> https://api.example.com/v2/users",
       )
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("rejects redirects to non-HTTP protocols before another fetch", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     let calls = 0
-    globalThis.fetch = mock(async () => {
+    transport.fetch = mock(async () => {
       calls++
       return new Response(null, {
         status: 302,
         headers: { location: "file:///etc/hosts" },
       })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       await expect(send(makeReq())).rejects.toThrow(
@@ -1005,20 +1006,20 @@ describe("send — network trace", () => {
       )
       expect(calls).toBe(1)
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("blocks HTTPS to HTTP redirect downgrades", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     let calls = 0
-    globalThis.fetch = mock(async () => {
+    transport.fetch = mock(async () => {
       calls++
       return new Response(null, {
         status: 302,
         headers: { location: "http://api.example.com/insecure" },
       })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       await expect(send(makeReq())).rejects.toThrow(
@@ -1026,15 +1027,15 @@ describe("send — network trace", () => {
       )
       expect(calls).toBe(1)
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("strips credentials on cross-origin redirects and keeps them stripped", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     const captured: Headers[] = []
     let calls = 0
-    globalThis.fetch = mock(async (_url, init) => {
+    transport.fetch = mock(async (_url, init) => {
       calls++
       captured.push(new Headers(init?.headers))
       if (calls === 1) {
@@ -1050,7 +1051,7 @@ describe("send — network trace", () => {
         })
       }
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       await send(
@@ -1088,15 +1089,15 @@ describe("send — network trace", () => {
         expect(headers.has("x-api-key")).toBe(false)
       }
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("does not forward source cookie-jar cookies across origins", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     const captured: Array<string | null> = []
     let calls = 0
-    globalThis.fetch = mock(async (_url, init) => {
+    transport.fetch = mock(async (_url, init) => {
       captured.push(new Headers(init?.headers).get("cookie"))
       return calls++ === 0
         ? new Response(null, {
@@ -1104,7 +1105,7 @@ describe("send — network trace", () => {
             headers: { location: "https://other.test/next" },
           })
         : new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
     const cookies = {
       status: { state: "encrypted" },
       refresh: async () => {},
@@ -1121,15 +1122,15 @@ describe("send — network trace", () => {
       })
       expect(captured).toEqual(["jar-session=secret", null])
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("strips known secret headers on cross-origin redirects", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     const captured: Headers[] = []
     let calls = 0
-    globalThis.fetch = mock(async (_url, init) => {
+    transport.fetch = mock(async (_url, init) => {
       captured.push(new Headers(init?.headers))
       return calls++ === 0
         ? new Response(null, {
@@ -1137,7 +1138,7 @@ describe("send — network trace", () => {
             headers: { location: "https://other.test/next" },
           })
         : new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       const result = await executeRequestLifecycle({
@@ -1197,15 +1198,15 @@ describe("send — network trace", () => {
       expect(captured[1]?.get("x-trace")).toBe("staging")
       expect(captured[1]?.get("x-version")).toBe("1.2")
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("preserves credentials on same-origin redirects", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     const captured: Headers[] = []
     let calls = 0
-    globalThis.fetch = mock(async (_url, init) => {
+    transport.fetch = mock(async (_url, init) => {
       calls++
       captured.push(new Headers(init?.headers))
       return calls === 1
@@ -1214,7 +1215,7 @@ describe("send — network trace", () => {
             headers: { location: "/next" },
           })
         : new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       await send(
@@ -1227,22 +1228,22 @@ describe("send — network trace", () => {
         "Bearer same-origin-secret",
       ])
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("converts redirecting POST requests to GET for 301, 302, and 303", async () => {
     for (const status of [301, 302, 303]) {
-      const originalFetch = globalThis.fetch
+      const originalFetch = transport.fetch
       const captured: RequestInit[] = []
       let calls = 0
-      globalThis.fetch = mock(async (_url, init) => {
+      transport.fetch = mock(async (_url, init) => {
         calls++
         captured.push(init ?? {})
         return calls === 1
           ? new Response(null, { status, headers: { location: "/next" } })
           : new Response("ok", { status: 200 })
-      }) as unknown as typeof globalThis.fetch
+      }) as unknown as typeof transport.fetch
 
       try {
         await send(
@@ -1259,17 +1260,17 @@ describe("send — network trace", () => {
           false,
         )
       } finally {
-        globalThis.fetch = originalFetch
+        transport.fetch = originalFetch
       }
     }
   })
 
   it("preserves the method and body for 307 and 308 redirects", async () => {
     for (const status of [307, 308]) {
-      const originalFetch = globalThis.fetch
+      const originalFetch = transport.fetch
       const captured: RequestInit[] = []
       let calls = 0
-      globalThis.fetch = mock(async (_url, init) => {
+      transport.fetch = mock(async (_url, init) => {
         calls++
         captured.push(init ?? {})
         return calls === 1
@@ -1278,7 +1279,7 @@ describe("send — network trace", () => {
               headers: { location: "https://other.test/next" },
             })
           : new Response("ok", { status: 200 })
-      }) as unknown as typeof globalThis.fetch
+      }) as unknown as typeof transport.fetch
 
       try {
         await send(
@@ -1294,13 +1295,13 @@ describe("send — network trace", () => {
           "application/json",
         )
       } finally {
-        globalThis.fetch = originalFetch
+        transport.fetch = originalFetch
       }
     }
   })
 
   it("rejects cross-origin redirects that preserve secret bodies", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     const cases: {
       secret: string
       request: Partial<Request>
@@ -1353,7 +1354,7 @@ describe("send — network trace", () => {
       for (const status of [307, 308]) {
         for (const testCase of cases) {
           let calls = 0
-          globalThis.fetch = mock(async () => {
+          transport.fetch = mock(async () => {
             calls++
             return calls === 1
               ? new Response(null, {
@@ -1361,7 +1362,7 @@ describe("send — network trace", () => {
                   headers: { location: "https://other.test/next" },
                 })
               : new Response("ok", { status: 200 })
-          }) as unknown as typeof globalThis.fetch
+          }) as unknown as typeof transport.fetch
 
           const result = await executeRequestLifecycle({
             request: makeReq({
@@ -1388,15 +1389,15 @@ describe("send — network trace", () => {
         }
       }
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("attaches network activity to fetch errors", async () => {
-    const originalFetch = globalThis.fetch
-    globalThis.fetch = mock(async () => {
+    const originalFetch = transport.fetch
+    transport.fetch = mock(async () => {
       throw new Error("offline")
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       let error: NetworkError | undefined
@@ -1412,23 +1413,23 @@ describe("send — network trace", () => {
         "error",
       ])
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   for (const phase of ["fetch", "body"] as const) {
     it(`retains the network trace on ${phase} cancellation without exposing the abort reason`, async () => {
-      const originalFetch = globalThis.fetch
+      const originalFetch = transport.fetch
       const controller = new AbortController()
       const snapshots: string[][] = []
       const cancel = async () => {
         controller.abort(new Error("private abort reason"))
         throw new DOMException("The operation was aborted", "AbortError")
       }
-      globalThis.fetch = mock(async () => {
+      transport.fetch = mock(async () => {
         if (phase === "fetch") return cancel()
         return failingBody(cancel)
-      }) as unknown as typeof globalThis.fetch
+      }) as unknown as typeof transport.fetch
       try {
         let error: NetworkError | undefined
         try {
@@ -1453,13 +1454,13 @@ describe("send — network trace", () => {
         )
         expect(JSON.stringify(error)).not.toContain("private abort reason")
       } finally {
-        globalThis.fetch = originalFetch
+        transport.fetch = originalFetch
       }
     })
 
     for (const abortName of ["AbortError", "TimeoutError"] as const) {
       it(`preserves a ${phase} failure racing ${abortName}`, async () => {
-        const originalFetch = globalThis.fetch
+        const originalFetch = transport.fetch
         const controller = new AbortController()
         const timeout =
           abortName === "TimeoutError"
@@ -1470,10 +1471,10 @@ describe("send — network trace", () => {
           controller.abort(new DOMException("interrupted", abortName))
           throw failure
         }
-        globalThis.fetch = mock(async () => {
+        transport.fetch = mock(async () => {
           if (phase === "fetch") return fail()
           return failingBody(fail)
-        }) as unknown as typeof globalThis.fetch
+        }) as unknown as typeof transport.fetch
         try {
           let error: NetworkError | undefined
           try {
@@ -1492,7 +1493,7 @@ describe("send — network trace", () => {
           )
           expect(error?.network?.at(-1)?.message).toBe(error?.message)
         } finally {
-          globalThis.fetch = originalFetch
+          transport.fetch = originalFetch
           timeout?.mockRestore()
         }
       })
@@ -1500,10 +1501,10 @@ describe("send — network trace", () => {
 
     for (const timeoutSource of ["request", "transport"] as const) {
       it(`retains the network trace on a ${phase} ${timeoutSource} timeout`, async () => {
-        const originalFetch = globalThis.fetch
+        const originalFetch = transport.fetch
         const snapshots: string[][] = []
         const cancellation = new AbortController()
-        globalThis.fetch = mock(async (_url, init) => {
+        transport.fetch = mock(async (_url, init) => {
           const signal = init!.signal!
           const interrupted = new Promise<never>((_, reject) => {
             if (signal.aborted) reject(signal.reason)
@@ -1514,7 +1515,7 @@ describe("send — network trace", () => {
           })
           if (phase === "fetch") return interrupted
           return failingBody(() => interrupted)
-        }) as unknown as typeof globalThis.fetch
+        }) as unknown as typeof transport.fetch
         try {
           let error: NetworkError | undefined
           try {
@@ -1546,7 +1547,7 @@ describe("send — network trace", () => {
             error?.network?.map((event) => event.type),
           )
         } finally {
-          globalThis.fetch = originalFetch
+          transport.fetch = originalFetch
         }
       })
     }
@@ -1554,16 +1555,16 @@ describe("send — network trace", () => {
 
   for (const abortName of ["AbortError", "TimeoutError"] as const) {
     it(`retains the parent OAuth trace on token-fetch ${abortName}`, async () => {
-      const originalFetch = globalThis.fetch
+      const originalFetch = transport.fetch
       const controller = new AbortController()
       const timeout =
         abortName === "TimeoutError"
           ? spyOn(AbortSignal, "timeout").mockReturnValue(controller.signal)
           : undefined
-      globalThis.fetch = mock(async (_url, init) => {
+      transport.fetch = mock(async (_url, init) => {
         controller.abort(new DOMException("interrupted", abortName))
         throw init!.signal!.reason
-      }) as unknown as typeof globalThis.fetch
+      }) as unknown as typeof transport.fetch
       try {
         let error: NetworkError | undefined
         try {
@@ -1598,7 +1599,7 @@ describe("send — network trace", () => {
         expect(error?.message).toBe(message)
         expect(error?.network?.at(-1)?.message).toBe(message)
       } finally {
-        globalThis.fetch = originalFetch
+        transport.fetch = originalFetch
         timeout?.mockRestore()
       }
     })
@@ -1606,14 +1607,14 @@ describe("send — network trace", () => {
 
   for (const expired of ["resource", "token", "caller"] as const) {
     it(`preserves the OAuth ${expired === "token" ? "timeout" : "cancellation"} after the ${expired} timer expires`, async () => {
-      const originalFetch = globalThis.fetch
+      const originalFetch = transport.fetch
       const caller = new AbortController()
       const resourceTimeout = new AbortController()
       const tokenTimeout = new AbortController()
       const timeout = spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
         ms === 25 ? resourceTimeout.signal : tokenTimeout.signal,
       )
-      globalThis.fetch = mock(async (_url, init) => {
+      transport.fetch = mock(async (_url, init) => {
         const expiredTimer =
           expired === "resource" ? resourceTimeout : tokenTimeout
         expiredTimer.abort(new DOMException("timed out", "TimeoutError"))
@@ -1621,7 +1622,7 @@ describe("send — network trace", () => {
         throw expired === "resource"
           ? new DOMException("aborted", "AbortError")
           : init!.signal!.reason
-      }) as unknown as typeof globalThis.fetch
+      }) as unknown as typeof transport.fetch
       try {
         const result = await executeRequestLifecycle({
           request: makeReq({
@@ -1661,20 +1662,20 @@ describe("send — network trace", () => {
         )
         expect(JSON.stringify(result)).not.toContain("private caller reason")
       } finally {
-        globalThis.fetch = originalFetch
+        transport.fetch = originalFetch
         timeout.mockRestore()
       }
     })
   }
 
   it("redacts request credentials and query values from fetch errors", async () => {
-    const originalFetch = globalThis.fetch
+    const originalFetch = transport.fetch
     const failure = new Error(
       "connection failed for user:password@example.com/path?token=query-secret",
     )
-    globalThis.fetch = mock(async () => {
+    transport.fetch = mock(async () => {
       throw failure
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       let error: NetworkError | undefined
@@ -1692,19 +1693,19 @@ describe("send — network trace", () => {
       expect(error?.message).toContain("requests.send: fetch failed")
       expect(error?.cause).toBe(failure)
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("attaches network activity to invalid redirect locations", async () => {
-    const originalFetch = globalThis.fetch
-    globalThis.fetch = mock(
+    const originalFetch = transport.fetch
+    transport.fetch = mock(
       async () =>
         new Response(null, {
           status: 302,
           headers: { location: "http://[invalid" },
         }),
-    ) as unknown as typeof globalThis.fetch
+    ) as unknown as typeof transport.fetch
 
     try {
       let error: NetworkError | undefined
@@ -1720,19 +1721,19 @@ describe("send — network trace", () => {
         "error",
       ])
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("attaches network activity when redirects exceed the limit", async () => {
-    const originalFetch = globalThis.fetch
-    globalThis.fetch = mock(
+    const originalFetch = transport.fetch
+    transport.fetch = mock(
       async () =>
         new Response(null, {
           status: 302,
           headers: { location: "/again" },
         }),
-    ) as unknown as typeof globalThis.fetch
+    ) as unknown as typeof transport.fetch
 
     try {
       let error: NetworkError | undefined
@@ -1747,17 +1748,17 @@ describe("send — network trace", () => {
         "error",
       ])
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 
   it("attaches network activity to response body read errors", async () => {
-    const originalFetch = globalThis.fetch
-    globalThis.fetch = mock(async () => {
+    const originalFetch = transport.fetch
+    transport.fetch = mock(async () => {
       const response = new Response("ok", { status: 200 })
       await response.text()
       return response
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       let error: NetworkError | undefined
@@ -1772,7 +1773,7 @@ describe("send — network trace", () => {
         "error",
       ])
     } finally {
-      globalThis.fetch = originalFetch
+      transport.fetch = originalFetch
     }
   })
 })
@@ -1883,11 +1884,11 @@ describe("interpolatePathParams", () => {
 describe("send — URL scheme", () => {
   it("defaults remote URLs to HTTPS and local URLs to HTTP", async () => {
     const captured: string[] = []
-    const orig = globalThis.fetch
-    globalThis.fetch = mock(async (url: RequestInfo | URL) => {
+    const orig = transport.fetch
+    transport.fetch = mock(async (url: RequestInfo | URL) => {
       captured.push(url.toString())
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       await send(
@@ -1919,7 +1920,7 @@ describe("send — URL scheme", () => {
         "https://ftp:21/",
       ])
     } finally {
-      globalThis.fetch = orig
+      transport.fetch = orig
     }
   })
 
@@ -1938,11 +1939,11 @@ describe("send — URL scheme", () => {
 describe("send — required path parameters", () => {
   it("does not fetch for an empty value, with or without an environment", async () => {
     let calls = 0
-    const orig = globalThis.fetch
-    globalThis.fetch = mock(async () => {
+    const orig = transport.fetch
+    transport.fetch = mock(async () => {
       calls++
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     const req = makeReq({
       url: "https://api.example.com/users/:id",
@@ -1958,17 +1959,17 @@ describe("send — required path parameters", () => {
       ).rejects.toThrow('path parameter ":id" has no value')
       expect(calls).toBe(0)
     } finally {
-      globalThis.fetch = orig
+      transport.fetch = orig
     }
   })
 
   it("does not fetch for a missing path parameter row", async () => {
     let calls = 0
-    const orig = globalThis.fetch
-    globalThis.fetch = mock(async () => {
+    const orig = transport.fetch
+    transport.fetch = mock(async () => {
       calls++
       return new Response("ok", { status: 200 })
-    }) as unknown as typeof globalThis.fetch
+    }) as unknown as typeof transport.fetch
 
     try {
       await expect(
@@ -1976,7 +1977,7 @@ describe("send — required path parameters", () => {
       ).rejects.toThrow('path parameter ":id" has no value')
       expect(calls).toBe(0)
     } finally {
-      globalThis.fetch = orig
+      transport.fetch = orig
     }
   })
 })

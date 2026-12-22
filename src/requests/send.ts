@@ -1,5 +1,6 @@
 import type {
   Auth,
+  ConnectionPhases,
   CookiePair,
   Collection,
   Environment,
@@ -41,6 +42,8 @@ import {
   type NtlmChallenge,
 } from "./ntlm"
 import { createNtlmConnection, type NtlmConnection } from "./ntlmConnection"
+import { transport, type TransportInit } from "./httpTransport"
+import { connectionPhases } from "./socket"
 import { parseResponseCookies, type CollectionCookieJar } from "../cookies"
 import { signOAuth1Request, stripOAuth1Credentials } from "./oauth1"
 import { resolveOAuth2Token, type OAuth2Mode } from "./oauth2"
@@ -408,7 +411,7 @@ export async function sendPrepared(
   let oauth1SigningEnabled = substituted.auth?.type === "oauth1"
   let oauth2Enabled = substituted.auth?.type === "oauth2"
   let sentCookies: CookiePair[] = []
-  const legs: { status: number; ttfbMs: number }[] = []
+  const legs: ({ status: number; ttfbMs: number } & ConnectionPhases)[] = []
   let headersAt = start
   const maxRedirects = substituted.maxRedirects ?? 5
   const followRedirects = substituted.followRedirects ?? true
@@ -577,14 +580,21 @@ export async function sendPrepared(
           const wireHeaders = new Headers(signedInit.headers)
           if (!wireHeaders.has("accept-encoding"))
             wireHeaders.set("accept-encoding", ACCEPT_ENCODING)
-          const fetchInit: BunFetchRequestInit = {
+          const fetchInit: TransportInit = {
             ...signedInit,
             headers: wireHeaders,
             decompress: false,
+            headerNames: [
+              ...Object.keys(headers),
+              ...(ah ? [ah.name] : []),
+              ...(substituted.auth?.type === "oauth2"
+                ? [substituted.auth.token_header]
+                : []),
+            ],
           }
           if (proxyRoute?.kind === "proxy") fetchInit.proxy = proxyRoute.url
           if (resolvedTls.options) fetchInit.tls = resolvedTls.options
-          response = await fetch(requestUrl, fetchInit)
+          response = await transport.fetch(requestUrl, fetchInit)
           headersAt = performance.now()
         }
       } catch (e) {
@@ -597,7 +607,11 @@ export async function sendPrepared(
           onNetworkEvent,
         )
       }
-      legs.push({ status: response.status, ttfbMs: headersAt - legStart })
+      legs.push({
+        status: response.status,
+        ttfbMs: headersAt - legStart,
+        ...connectionPhases(response),
+      })
       recordNetworkEvent(
         network,
         start,
@@ -688,6 +702,8 @@ export async function sendPrepared(
 
     const loc = res.headers.get("location")
     if (!loc) break
+    // Nothing reads a followed redirect's body; release its connection.
+    void res.body?.cancel().catch(() => {})
 
     if (redirectCount >= maxRedirects) {
       throw networkFailure(
@@ -882,6 +898,7 @@ export async function sendPrepared(
       timings: {
         ttfbMs: headersAt - start,
         downloadMs: lastByteAt - headersAt,
+        ...phasesOf(legs.at(-1)),
         ...(legs.length > 1 && { legs }),
       },
       transfer: {
@@ -1018,6 +1035,14 @@ export async function sendPrepared(
   )
 
   return buildResponse()
+}
+
+function phasesOf(leg: ConnectionPhases | undefined): ConnectionPhases {
+  return {
+    ...(leg?.dnsMs !== undefined && { dnsMs: leg.dnsMs }),
+    ...(leg?.connectMs !== undefined && { connectMs: leg.connectMs }),
+    ...(leg?.tlsMs !== undefined && { tlsMs: leg.tlsMs }),
+  }
 }
 
 function parseCookieHeader(header: string | null): CookiePair[] {
