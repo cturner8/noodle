@@ -8,6 +8,7 @@ import {
   useEnvironments,
   type UseEnvironmentsResult,
 } from "../../src/hooks/useEnvironments"
+import { setSecretBackendForTests } from "../../src/secrets"
 
 const testRender = createTestRender()
 
@@ -62,6 +63,7 @@ describe("useEnvironments", () => {
   })
 
   afterEach(async () => {
+    setSecretBackendForTests(undefined)
     await rm(join(dir, ".."), { recursive: true })
   })
 
@@ -120,6 +122,39 @@ describe("useEnvironments", () => {
     )
     expect(state?.status).toBe("error")
     expect(changes).toEqual([])
+  })
+
+  it("keeps an active environment usable when secret reads are unavailable", async () => {
+    await writeFile(join(dir, "development.env"), "# @secret TOKEN\nTOKEN=\n")
+    setSecretBackendForTests({
+      async get() {
+        throw new Error("backend unavailable")
+      },
+      async set() {
+        throw new Error("backend unavailable")
+      },
+      async delete() {
+        throw new Error("backend unavailable")
+      },
+    })
+    let state: UseEnvironmentsResult | undefined
+    const { renderOnce } = await testRender(
+      <Harness
+        dir={dir}
+        onChange={() => {}}
+        onState={(next) => {
+          state = next
+        }}
+      />,
+      { width: 80, height: 4 },
+    )
+
+    await renderOnce()
+    await waitUntil(() => state?.activeEnv?.name === "development")
+
+    expect(state?.error).toBeNull()
+    expect(state?.activeEnv?.vars.TOKEN).toBeUndefined()
+    expect(state?.activeEnv?.secretVars?.TOKEN).toBe("missing")
   })
 
   it("wraps arbitrary cycle deltas across the environment list", async () => {

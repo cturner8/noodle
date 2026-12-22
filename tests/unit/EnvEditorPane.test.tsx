@@ -80,6 +80,7 @@ describe("EnvEditorPane", () => {
     expect(frame).toContain("••••••••")
     expect(frame).not.toContain("keychain")
     expect(frame).not.toContain("missing")
+    expect(frame).toContain("requires $MISSING_TOKEN")
     expect(frame).not.toContain("disabled")
     expect(frame).not.toContain("hide")
     const processLine = frame

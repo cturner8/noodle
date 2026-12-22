@@ -20,10 +20,18 @@ describe("saveEnvironment", () => {
     await env.saveEnvironment(dir, {
       name: "test",
       vars: { base_url: "http://localhost", port: "3000" },
+      secretVars: {
+        api_key: "missing",
+        client_secret: "keychain",
+        access_key: "process",
+      },
     })
     const content = await readFile(join(dir, "test.env"), "utf8")
     expect(content).toContain("base_url=http://localhost")
     expect(content).toContain("port=3000")
+    expect(content).toContain("# @secret api_key\napi_key=")
+    expect(content).toContain("# @secret client_secret\nclient_secret=")
+    expect(content).toContain("# @secret access_key\naccess_key=")
   })
 
   it("writes _color when set", async () => {

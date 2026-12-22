@@ -140,6 +140,7 @@ describe("useEnvironmentEditor onEnvsChanged callback", () => {
   })
 
   afterEach(async () => {
+    delete process.env.NOODLE_DECLARED_ONLY
     delete process.env.NOODLE_PROCESS_SECRET
     setSecretBackendForTests(undefined)
     await rm(root, { recursive: true, force: true })
@@ -1142,6 +1143,423 @@ describe("useEnvironmentEditor onEnvsChanged callback", () => {
     await renderOnce()
     expect(await getStoredSecret(dirname(dir), "alpha", "TOKEN")).toBe(
       "updated-keychain-value",
+    )
+  })
+
+  it("saves a blank secret as declared-only without accessing the keychain", async () => {
+    const backend: SecretBackend = {
+      get: mock(async () => {
+        throw new Error("backend unavailable")
+      }),
+      set: mock(async () => {
+        throw new Error("backend unavailable")
+      }),
+      delete: mock(async () => {
+        throw new Error("backend unavailable")
+      }),
+    }
+    setSecretBackendForTests(backend)
+    delete process.env.NOODLE_DECLARED_ONLY
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+
+    act(() => {
+      ref.current!.activateVar(-1, true)
+      ref.current!.setEditKey("NOODLE_DECLARED_ONLY")
+    })
+    await renderOnce()
+    act(() => ref.current!.commitEdit())
+    await renderOnce()
+    act(() => ref.current!.toggleSecret(1))
+    await renderOnce()
+
+    await act(async () => ref.current!.save())
+    await renderOnce()
+
+    expect(ref.current!.error).toBeNull()
+    expect(ref.current!.dirty).toBe(false)
+    expect(ref.current!.draft?.varRows[1]).toMatchObject({
+      key: "NOODLE_DECLARED_ONLY",
+      value: "",
+      enabled: true,
+      secret: true,
+      secretStatus: "missing",
+    })
+    expect(backend.get).not.toHaveBeenCalled()
+    expect(backend.set).not.toHaveBeenCalled()
+    expect(backend.delete).not.toHaveBeenCalled()
+    expect(await readFile(join(dir, "alpha.env"), "utf8")).toContain(
+      "# @secret NOODLE_DECLARED_ONLY\nNOODLE_DECLARED_ONLY=\n",
+    )
+  })
+
+  it("loads a declared-only secret when keychain reads are unavailable", async () => {
+    await env.saveEnvironment(dir, {
+      name: "alpha",
+      vars: {},
+      secretVars: { TOKEN: "missing" },
+    })
+    setSecretBackendForTests({
+      async get() {
+        throw new Error("backend unavailable")
+      },
+      async set() {
+        throw new Error("backend unavailable")
+      },
+      async delete() {
+        throw new Error("backend unavailable")
+      },
+    })
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+
+    expect(ref.current!.error).toBeNull()
+    expect(ref.current!.draft!.varRows[0]).toMatchObject({
+      key: "TOKEN",
+      value: "",
+      secret: true,
+      secretStatus: "missing",
+    })
+  })
+
+  it("recognizes and reveals a blank process secret before and after save", async () => {
+    const backend = memoryBackend()
+    const vaultWrite = spyOn(backend, "set")
+    setSecretBackendForTests(backend)
+    process.env.NOODLE_PROCESS_SECRET = "process-only"
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+
+    act(() => {
+      ref.current!.activateVar(-1, true)
+      ref.current!.setEditKey("NOODLE_PROCESS_SECRET")
+    })
+    await renderOnce()
+    act(() => ref.current!.commitEdit())
+    await renderOnce()
+    act(() => ref.current!.toggleSecret(1))
+    await renderOnce()
+
+    const row = ref.current!.draft!.varRows[1]!
+    expect(row).toMatchObject({
+      value: "process-only",
+      secret: true,
+      secretStatus: "process",
+    })
+    act(() => ref.current!.toggleReveal(1))
+    await renderOnce()
+    expect(ref.current!.revealedRowId).toBe(row.id)
+
+    await act(async () => ref.current!.save())
+    await renderOnce()
+    expect(ref.current!.error).toBeNull()
+    expect(vaultWrite).not.toHaveBeenCalled()
+    expect(ref.current!.draft!.varRows[1]).toMatchObject({
+      value: "process-only",
+      secretStatus: "process",
+    })
+    act(() => ref.current!.toggleReveal(1))
+    await renderOnce()
+    expect(ref.current!.revealedRowId).toBe(row.id)
+    expect(await readFile(join(dir, "alpha.env"), "utf8")).toContain(
+      "# @secret NOODLE_PROCESS_SECRET\nNOODLE_PROCESS_SECRET=\n",
+    )
+  })
+
+  it("does not persist a newly copied process value after unmarking it", async () => {
+    process.env.NOODLE_PROCESS_SECRET = "process-only"
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+
+    act(() => {
+      ref.current!.activateVar(-1, true)
+      ref.current!.setEditKey("NOODLE_PROCESS_SECRET")
+    })
+    await renderOnce()
+    act(() => ref.current!.commitEdit())
+    await renderOnce()
+    act(() => ref.current!.toggleSecret(1))
+    await renderOnce()
+    act(() => ref.current!.toggleSecret(1))
+    await renderOnce()
+
+    expect(ref.current!.draft!.varRows[1]).toMatchObject({
+      value: "",
+      secret: false,
+      originSecret: false,
+      secretStatus: "process",
+    })
+    await act(async () => ref.current!.save())
+    await renderOnce()
+    const saved = await readFile(join(dir, "alpha.env"), "utf8")
+    expect(saved).toContain("NOODLE_PROCESS_SECRET=\n")
+    expect(saved).not.toContain("process-only")
+  })
+
+  it("does not persist a copied process value after disabling and unmarking", async () => {
+    process.env.NOODLE_PROCESS_SECRET = "process-only"
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+
+    act(() => {
+      ref.current!.activateVar(-1, true)
+      ref.current!.setEditKey("NOODLE_PROCESS_SECRET")
+    })
+    await renderOnce()
+    act(() => ref.current!.commitEdit())
+    await renderOnce()
+    act(() => ref.current!.toggleSecret(1))
+    await renderOnce()
+    act(() => ref.current!.toggleVar(1))
+    await renderOnce()
+    act(() => ref.current!.toggleSecret(1))
+    await renderOnce()
+
+    expect(ref.current!.draft!.varRows[1]).toMatchObject({
+      value: "",
+      enabled: false,
+      secret: false,
+      copiedProcessValue: false,
+    })
+    await act(async () => ref.current!.save())
+    await renderOnce()
+    const saved = await readFile(join(dir, "alpha.env"), "utf8")
+    expect(saved).toContain("# NOODLE_PROCESS_SECRET=\n")
+    expect(saved).not.toContain("process-only")
+  })
+
+  it("does not write a copied process value when saved disabled", async () => {
+    const backend = memoryBackend()
+    const vaultWrite = spyOn(backend, "set")
+    setSecretBackendForTests(backend)
+    process.env.NOODLE_PROCESS_SECRET = "process-only"
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+
+    act(() => {
+      ref.current!.activateVar(-1, true)
+      ref.current!.setEditKey("NOODLE_PROCESS_SECRET")
+    })
+    await renderOnce()
+    act(() => ref.current!.commitEdit())
+    await renderOnce()
+    act(() => ref.current!.toggleSecret(1))
+    await renderOnce()
+    act(() => ref.current!.toggleVar(1))
+    await renderOnce()
+    await act(async () => ref.current!.save())
+    await renderOnce()
+
+    expect(ref.current!.error).toBeNull()
+    expect(vaultWrite).not.toHaveBeenCalled()
+    expect(
+      await getStoredSecret(dirname(dir), "alpha", "NOODLE_PROCESS_SECRET"),
+    ).toBeNull()
+    expect(await readFile(join(dir, "alpha.env"), "utf8")).toContain(
+      "# @secret NOODLE_PROCESS_SECRET\n# NOODLE_PROCESS_SECRET=\n",
+    )
+  })
+
+  it("preserves an explicit edit after unmarking a copied process value", async () => {
+    process.env.NOODLE_PROCESS_SECRET = "process-only"
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+
+    act(() => {
+      ref.current!.activateVar(-1, true)
+      ref.current!.setEditKey("NOODLE_PROCESS_SECRET")
+    })
+    await renderOnce()
+    act(() => ref.current!.commitEdit())
+    await renderOnce()
+    act(() => ref.current!.toggleSecret(1))
+    await renderOnce()
+    act(() => ref.current!.toggleVar(1))
+    await renderOnce()
+    act(() => ref.current!.activateVar(1, false, "value"))
+    await renderOnce()
+    act(() => ref.current!.setEditValue("explicit-value"))
+    await renderOnce()
+    act(() => ref.current!.commitEdit())
+    await renderOnce()
+    act(() => ref.current!.toggleSecret(1))
+    await renderOnce()
+
+    expect(ref.current!.draft!.varRows[1]).toMatchObject({
+      value: "explicit-value",
+      secret: false,
+      copiedProcessValue: false,
+      valueChanged: true,
+    })
+    await act(async () => ref.current!.save())
+    await renderOnce()
+    const saved = await readFile(join(dir, "alpha.env"), "utf8")
+    expect(saved).toContain("# NOODLE_PROCESS_SECRET=explicit-value\n")
+    expect(saved).not.toContain("process-only")
+  })
+
+  it("clears an existing keychain value when saving a blank secret", async () => {
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await env.saveEnvironment(dir, {
+      name: "alpha",
+      vars: {},
+      secretVars: { TOKEN: "keychain" },
+    })
+    await setStoredSecret(dirname(dir), "alpha", "TOKEN", "keychain-value")
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+
+    act(() => ref.current!.activateVar(0, false, "value"))
+    await renderOnce()
+    act(() => ref.current!.setEditValue(""))
+    await renderOnce()
+    act(() => ref.current!.commitEdit())
+    await renderOnce()
+    await act(async () => ref.current!.save())
+    await renderOnce()
+
+    expect(ref.current!.error).toBeNull()
+    expect(ref.current!.draft!.varRows[0]).toMatchObject({
+      value: "",
+      secret: true,
+      secretStatus: "missing",
+    })
+    expect(await getStoredSecret(dirname(dir), "alpha", "TOKEN")).toBeNull()
+    expect(await readFile(join(dir, "alpha.env"), "utf8")).toContain(
+      "# @secret TOKEN\nTOKEN=\n",
+    )
+  })
+
+  it("retains a keychain value when clearing it fails", async () => {
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await env.saveEnvironment(dir, {
+      name: "alpha",
+      vars: {},
+      secretVars: { TOKEN: "keychain" },
+    })
+    await setStoredSecret(dirname(dir), "alpha", "TOKEN", "keychain-value")
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+
+    act(() => ref.current!.activateVar(0, false, "value"))
+    await renderOnce()
+    act(() => ref.current!.setEditValue(""))
+    await renderOnce()
+    act(() => ref.current!.commitEdit())
+    await renderOnce()
+    backend.failDelete = true
+    await act(async () => ref.current!.save())
+    await renderOnce()
+
+    expect(ref.current!.error).toContain("secret delete failed")
+    expect(ref.current!.dirty).toBe(true)
+    expect(await getStoredSecret(dirname(dir), "alpha", "TOKEN")).toBe(
+      "keychain-value",
+    )
+    expect(await readFile(join(dir, "alpha.env"), "utf8")).toContain(
+      "# @secret TOKEN\nTOKEN=\n",
+    )
+  })
+
+  it("does not persist a typed secret when keychain writes are unavailable", async () => {
+    const backend = memoryBackend()
+    backend.failSet = true
+    setSecretBackendForTests(backend)
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+
+    act(() => ref.current!.toggleSecret(0))
+    await renderOnce()
+    await act(async () => ref.current!.save())
+    await renderOnce()
+
+    expect(ref.current!.error).toContain("secret write failed")
+    expect(ref.current!.dirty).toBe(true)
+    expect(await readFile(join(dir, "alpha.env"), "utf8")).toContain("key=val")
+    expect(await readFile(join(dir, "alpha.env"), "utf8")).not.toContain(
+      "# @secret key",
     )
   })
 

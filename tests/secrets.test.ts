@@ -483,9 +483,28 @@ describe("secret storage", () => {
     await expect(env.loadEnvironment(directory, "dev")).rejects.toThrow(
       /secret read failed: backend unavailable.*credential|secret read failed: backend unavailable.*Secret Service/,
     )
+    const tolerant = await env.loadEnvironment(directory, "dev", {
+      secretReadError: "missing",
+    })
+    expect(tolerant.vars.TOKEN).toBeUndefined()
+    expect(tolerant.secretVars?.TOKEN).toBe("missing")
     await expect(getAppSettingSecret("proxy:username")).rejects.toThrow(
       "secret read failed: backend unavailable",
     )
+  })
+
+  it("does not hide collection errors in tolerant environment loads", async () => {
+    const root = await mkdtemp(join(tmpdir(), "noodle-secret-config-error-"))
+    const directory = join(root, ".environments")
+    await mkdir(directory)
+    await writeFile(join(directory, "dev.env"), "# @secret TOKEN\nTOKEN=\n")
+    await writeFile(join(root, "settings.yml"), "invalid: [\n")
+
+    await expect(
+      env.loadEnvironment(directory, "dev", {
+        secretReadError: "missing",
+      }),
+    ).rejects.toThrow()
   })
 })
 
