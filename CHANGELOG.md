@@ -4,17 +4,23 @@ All notable changes to Noodle are documented in this file.
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-22
+
+![Noodle's Network tab showing total time, size, a waterfall of DNS, connect, TLS, wait, and download, and connection events](https://raw.githubusercontent.com/noodle-rest/noodle/main/assets/network.png)
+
+Noodle 1.1.2 shows where a request spends its time. The Network tab draws DNS, connect, TLS, wait, and download as a waterfall, names the server address and TLS session, and reports how much compression saved, while `request run` prints the same timings and sizes in the CLI. Failed requests now say why they failed, and the Headers tab lists the headers that were actually sent.
+
+[Read the release post.](https://noodlerest.dev/blog/noodle-1-1-2/)
+
 ### ✨ Features
 
-- Show response timings in the Network tab, in live responses and in timeline details: time to first byte, download, total, and the time to first byte of each redirect or authentication exchange.
+- Show where the time went in the Network tab and timeline details. A waterfall draws DNS lookup, TCP connect, TLS handshake, wait, and download, above it are the total time and time to first byte, and redirects or authentication exchanges are listed with their own time to first byte. A phase that did not happen on the request's own connection, such as on a reused connection or through a proxy, has no row.
 - Show how much a compressed response saved. The response header, the Network tab, and timeline details show the received size, the decoded size, the encoding, and the ratio. Timeline rows add time to first byte and sizes when the pane is wide enough. Older timeline entries still load, without the new values.
-- `request run --json` and `collection run --json` add `timings` and `transfer` to each response, and `request run --headers` prints them in a `Transfer:` section.
+- `request run --json` and `collection run --json` add `timings` and `transfer` to each response, including `dnsMs`, `connectMs`, and `tlsMs` for the final exchange and for each redirect or authentication exchange. `request run --headers` prints the same data in a `Transfer:` section, where a phase that was not measured shows as "not available".
+- Say why a request failed, such as connection refused, host not found, or an expired certificate, instead of only "fetch failed".
+- Show the IP address each request used, whether the connection was reused, and the TLS version with the certificate issuer and expiry date in the Network tab. Redirects list the method change, dropped body, and removed headers, and "TLS verification disabled" appears in the warning color.
+- List the headers that were sent in the Headers tab, including the ones Noodle adds, with secrets hidden. Timeline entries keep them too.
 - Decode responses that use several content encodings at once, such as `gzip, br`.
-- Measure DNS lookup, TCP connect, and TLS handshake time for each exchange. The Network tab and timeline details show them as a waterfall with the wait and download time, `request run --headers` prints a `Phases:` line, and `--json` results fill `timings.dnsMs`, `connectMs`, and `tlsMs` for the final exchange and for each leg. A phase that did not happen on the request's own connection, such as on a reused connection or through a proxy, has no row in the waterfall and shows as "not available" in the CLI.
-- The Network tab shows "TLS verification disabled" in the warning color.
-- Failed requests say why, such as connection refused, host not found, or an expired certificate, instead of only "fetch failed".
-- The Network tab shows the IP address each request used, whether the connection was reused, and the TLS version with the certificate issuer and expiry date. Redirects list the method change, dropped body, and removed headers.
-- The Headers tab lists the headers that were sent, including the ones Noodle adds, with secrets hidden. Timeline entries keep them too.
 
 ### 🐞 Fixes
 
@@ -22,14 +28,19 @@ All notable changes to Noodle are documented in this file.
 - A response with an unknown `Content-Encoding` keeps its raw bytes, and the Network tab says so. NTLM requests used to fail in this case.
 - NTLM responses keep their original `Content-Encoding` and `Content-Length` headers.
 - A gzip response followed by extra non-zero bytes now fails with a decoding error. Zero padding is still accepted.
-- Requests now go through Noodle's own HTTP/1.1 connections instead of Bun `fetch`, so the connection phases can be measured. Requests keep fetch's default headers, header names as written, proxy behavior, TLS settings, and connection reuse. Headers Noodle adds itself, such as `Accept-Encoding` or AWS signing headers, use conventional casing, and a followed redirect's connection is closed instead of being kept idle.
+- The Headers tab shows the response headers while a binary response is still downloading.
+- Timeline rows shorten URLs with wide characters, such as Chinese or emoji, to the space they really take.
+- Update the transitive `semver` dependency to a patched version.
+
+### 🔧 Refactors
+
+- Send requests through Noodle's own HTTP/1.1 connections instead of Bun `fetch`, so the connection phases can be measured. Requests keep fetch's default headers, header names as written, proxy behavior, TLS settings, and connection reuse. Headers Noodle adds itself, such as `Accept-Encoding` or AWS signing headers, use conventional casing, and a followed redirect's connection is closed instead of being kept idle.
 
 ### 📚 Documentation
 
-- The `noodle-use` skill documents the `timings` and `transfer` fields in run results, reports, and timeline entries, and the `Transfer:` section of `request run --headers`.
-- The `noodle-dev` skill describes the shared response decoder, `Accept-Encoding`, and redaction of the encoding text.
-- The `noodle-use` skill documents the connection phase fields and the `Phases:` line of `request run --headers`.
-- The `noodle-dev` skill describes the HTTP transport and how tests stub it.
+- Update the `noodle-use` skill with the `timings`, `transfer`, and connection phase fields in run results, reports, and timeline entries, the `Transfer:` section of `request run --headers`, and the reasons in transport errors.
+- Update the `noodle-dev` skill with the HTTP transport, the shared response decoder, redaction of sent headers and encoding text, and where to test them.
+- Update the pinned version in the GitHub Actions examples. Collections opened with Noodle 1.1.1 or later need a CLI of at least that version.
 
 ## [1.1.1] - 2026-12-15
 

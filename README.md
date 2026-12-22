@@ -69,7 +69,7 @@ After checking out your collection, install Noodle and run it in a separate step
 ```yaml
 - uses: noodle-rest/setup-noodle@v1
   with:
-    version: v0.11.0
+    version: v1.1.2
 - run: noodle collection run ./api --reporter junit --output results.xml
 ```
 
@@ -91,7 +91,8 @@ to create a collection, send your first request, and inspect the response.
   Edit URLs, parameters, headers, JSON, XML, forms, and file uploads in the terminal.
 - 🔍 **[Response inspection](https://noodlerest.dev/docs/guides/using-the-response-pane/):**
   Explore JSON and XML in Source or Visual views, filter JSON with JSONPath,
-  and inspect headers and network traces.
+  and inspect sent and received headers, connection timings, compression,
+  and redirects.
 - 📥 **[Images and downloads](https://noodlerest.dev/docs/guides/using-the-response-pane/#images-and-binary-responses):**
   Preview supported images, save response files, and open them in their default app.
 - 🗝️ **[Environments and secrets](https://noodlerest.dev/docs/guides/using-environments/):**

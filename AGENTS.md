@@ -124,7 +124,7 @@ src/
 ├── cookies/       # Per-collection cookie jar, URL-scoped post transactions, encrypted persistence
 ├── agentSkill.ts  # Embedded noodle-use installer + supported-agent links
 ├── tls.ts         # TLS/mTLS validation and per-request policy resolution
-├── requests/      # executor.send, OAuth 1 signing, OAuth 2 tokens, substitution
+├── requests/      # executor.send, HTTP transport and sockets, content decoding, OAuth 1 signing, OAuth 2 tokens, substitution
 ├── hooks/         # React hooks
 │   ├── useCollection.ts, useTreeNavigation.ts, useSidebarSelection.ts
 │   ├── useRequestDraft.ts, useFolderDraft.ts
