@@ -132,6 +132,8 @@ describe("TimelineDetailOverlay", () => {
       if (tab === "network") {
         await act(async () => h.host.press("right"))
         await act(async () => h.renderOnce())
+        // The waterfall draws its bars after the panel is measured.
+        await act(async () => h.renderOnce())
       }
       const text = h.captureCharFrame()
       h.cleanup()
@@ -143,14 +145,53 @@ describe("TimelineDetailOverlay", () => {
     }
     expect(await view(metrics, "response")).toContain("1.1KB→4.2KB in 130ms")
     const current = await view(metrics, "network")
-    expect(current).toContain("TTFB 85ms · Download 40ms · Total 130ms")
+    expect(current).toContain("Time        130ms · TTFB 85ms")
     expect(current).toContain("Wire 1.1KB · Decoded 4.2KB · br 3.8:1")
-    expect(current).toMatch(/TLS +20ms +█+/)
-    expect(current).toMatch(/DNS +not available/)
+    expect(current).toMatch(/TLS +20ms +─*━+─*/)
+    expect(current).not.toMatch(/DNS|Connect|not available/)
     expect(await view({}, "response")).toContain("4.2KB in 130ms")
     const older = await view({}, "network")
     expect(older).toContain("GET example.com")
     expect(older).not.toMatch(/TTFB|Wire|not available/)
+  })
+
+  it("lists the user's headers before added ones, and only for the same request", async () => {
+    const view = async (legs?: { status: number; ttfbMs: number }[]) => {
+      const entry = makeEntry({
+        response: {
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          body: "",
+          timeMs: 5,
+          size: 0,
+          timings: { ttfbMs: 4, downloadMs: 1, ...(legs && { legs }) },
+          sentHeaders: {
+            Accept: "*/*",
+            "Accept-Encoding": "gzip",
+            Connection: "keep-alive",
+            Host: "api.example.com",
+            "User-Agent": "Bun",
+            "X-Mine": "1",
+          },
+        },
+      })
+      entry.request.headers = { "X-Mine": { value: "1", enabled: true } }
+      const h = await renderOverlay(entry, () => {}, true, {
+        initialTab: "request",
+      })
+      await act(async () => h.renderOnce())
+      const text = h.captureCharFrame()
+      h.cleanup()
+      return text
+    }
+    expect(await view()).toMatch(/X-Mine +1[\s\S]+Accept +\*\/\*/)
+    const redirected = await view([
+      { status: 302, ttfbMs: 1 },
+      { status: 200, ttfbMs: 3 },
+    ])
+    expect(redirected).toMatch(/X-Mine +1/)
+    expect(redirected).not.toContain("*/*")
   })
 
   it("shows cancellation alongside a retained HTTP response", async () => {

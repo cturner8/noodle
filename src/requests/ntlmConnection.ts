@@ -1,17 +1,23 @@
 import type { Duplex } from "node:stream"
 import {
   abortError,
+  describeExchange,
   nodeTlsOptions,
   openSocket,
   readResponseHead,
   setConnectionPhases,
   SocketReader,
   write,
+  type SentExchange,
 } from "./socket"
 
 export interface NtlmConnection {
   // The returned body is buffered and still content-encoded.
-  request(headers: Headers, onHeaders?: () => void): Promise<Response>
+  request(
+    headers: Headers,
+    onHeaders?: () => void,
+    onSend?: (exchange: SentExchange) => void,
+  ): Promise<Response>
   close(): void
 }
 
@@ -47,10 +53,11 @@ export async function createNtlmConnection(
   const reader = new SocketReader(socket)
   // Only the first exchange opened the connection; later ones reuse it.
   let phases = opened.phases
+  let reused = false
   let pending: Promise<unknown> = Promise.resolve()
 
   return {
-    request(headers, onHeaders) {
+    request(headers, onHeaders, onSend) {
       const requestHeaders = new Headers(baseHeaders)
       headers.forEach((value, name) => requestHeaders.set(name, value))
       requestHeaders.set("host", target.host)
@@ -59,8 +66,17 @@ export async function createNtlmConnection(
       requestHeaders.delete("transfer-encoding")
       if (body === undefined) requestHeaders.delete("content-length")
       else requestHeaders.set("content-length", String(body.length))
-      const response = pending.then(() =>
-        requestOnSocket(
+      const response = pending.then(() => {
+        onSend?.(
+          describeExchange(
+            socket,
+            target.protocol === "https:",
+            reused,
+            Object.fromEntries(requestHeaders),
+          ),
+        )
+        reused = true
+        return requestOnSocket(
           socket,
           reader,
           target,
@@ -72,8 +88,8 @@ export async function createNtlmConnection(
           setConnectionPhases(response, phases)
           phases = {}
           return response
-        }),
-      )
+        })
+      })
       pending = response
       return response
     },

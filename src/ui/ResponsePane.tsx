@@ -655,7 +655,12 @@ export function ResponsePane({
 
   const borderColor = focused ? theme.primary : theme.borderSubtle
 
-  const responseHeaders = isDone ? formatHeaders(state.response) : []
+  // Headers are known before a binary download ends, unlike its body.
+  const headerSource = isDone ? state.response : liveStream
+  const responseHeaders = headerSource ? formatHeaders(headerSource) : []
+  const sentHeaders = headerSource?.sentHeaders
+    ? formatHeaders({ headers: headerSource.sentHeaders })
+    : undefined
   const networkEvents =
     sendState.status === "sending"
       ? sendState.network
@@ -1162,7 +1167,8 @@ export function ResponsePane({
                   : undefined
               }
             />
-          ) : state.status === "sending" ? (
+          ) : state.status === "sending" &&
+            !(activeTab === "headers" && liveStream) ? (
             <box
               style={{
                 flexGrow: 1,
@@ -1503,7 +1509,7 @@ export function ResponsePane({
             ) : (
               <Tips />
             )
-          ) : state.status === "done" ? (
+          ) : headerSource ? (
             <scrollbox
               id="response-headers-scrollbox"
               ref={scrollRef}
@@ -1516,7 +1522,18 @@ export function ResponsePane({
               }}
               style={{ flexGrow: 1, minHeight: 0, flexBasis: 0 }}
             >
+              {sentHeaders ? <text fg={theme.text}>Received</text> : null}
               <HeaderTable entries={responseHeaders} theme={theme} />
+              {sentHeaders ? (
+                <box style={{ flexDirection: "column", marginTop: 1 }}>
+                  <text fg={theme.text}>
+                    {isDone && state.response.timings?.legs
+                      ? "Sent (final request)"
+                      : "Sent"}
+                  </text>
+                  <HeaderTable entries={sentHeaders} theme={theme} />
+                </box>
+              ) : null}
             </scrollbox>
           ) : state.status === "error" ? (
             <text fg={theme.textMuted}>No response headers available.</text>

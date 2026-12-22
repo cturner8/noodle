@@ -160,6 +160,16 @@ describe("TLS loopback integration", () => {
       tlsPolicy: tlsPolicy(undefined, true),
     })
     expect(response.body).toBe("secure")
+    expect(
+      response.network
+        ?.filter((event) => event.type === "tls")
+        .map((event) => event.message),
+    ).toEqual([
+      "TLS verification disabled by --insecure",
+      expect.stringMatching(
+        /^TLS 1\.3 · certificate issued by .+ · expires \d{4}-\d\d-\d\d · not verified$/,
+      ),
+    ])
   })
 
   it("uses an encrypted client key for mTLS and rejects missing credentials", async () => {
@@ -192,6 +202,23 @@ describe("TLS loopback integration", () => {
     expect(response.body).toBe("mutual")
   })
 
+  it("leaves out the certificate issuer when the host is secret", async () => {
+    const url = `https://localhost:${tlsServer.port}`
+    const live: string[] = []
+    const response = await send(request(url), {
+      tlsPolicy: tlsPolicy(undefined, true),
+      knownSensitiveValues: [`${url}/T000`],
+      onNetworkEvent: (network) => {
+        live.push(JSON.stringify(network))
+      },
+    })
+    expect(live.join()).toContain("not verified")
+    expect(live.join()).not.toContain("issued by")
+    expect(
+      response.network?.filter((event) => event.type === "tls").at(-1)?.message,
+    ).toMatch(/^TLS 1\.3 · expires \d{4}-\d\d-\d\d · not verified$/)
+  })
+
   it("composes a CONNECT proxy with custom CA verification", async () => {
     const response = await send(
       request(`https://localhost:${tlsServer.port}/through-proxy`),
@@ -207,6 +234,14 @@ describe("TLS loopback integration", () => {
     )
     expect(response.body).toBe("secure")
     expect(proxy.connections()).toBeGreaterThan(0)
+    // The TLS session is the target's; the proxy's own address stays out.
+    const details = response.network
+      ?.filter((event) => ["connection", "tls"].includes(event.type))
+      .map((event) => event.message)
+      .slice(-2)
+    expect(details?.[0]).toBe("Connected through the proxy")
+    expect(details?.[1]).toMatch(/^TLS 1\.3 · certificate issued by /)
+    expect(details?.[1]).not.toContain("not verified")
   })
 })
 

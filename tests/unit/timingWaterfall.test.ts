@@ -76,12 +76,15 @@ describe("timingWaterfall", () => {
 })
 
 describe("formatPhase", () => {
-  it("never shows an unmeasured or sub-millisecond phase as 0", () => {
+  it("never shows an unmeasured or tiny phase as 0", () => {
     expect(formatPhase(undefined)).toBe("not available")
-    expect(formatPhase(0.2)).toBe("<1ms")
+    expect(formatPhase(0.04)).toBe("<0.1ms")
+    expect(formatPhase(0.23)).toBe("0.2ms")
+    expect(formatPhase(3)).toBe("3ms")
+    expect(formatPhase(9.96)).toBe("10ms")
     expect(formatPhase(12.4)).toBe("12ms")
     expect(
       formatConnectionPhases({ ttfbMs: 1, downloadMs: 1, connectMs: 3 }),
-    ).toBe("DNS not available · Connect 3ms · TLS not available")
+    ).toBe("DNS not available · Connect 3ms · TLS not available · Download 1ms")
   })
 })

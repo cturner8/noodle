@@ -40,6 +40,13 @@ export function environmentSecretValues(
   ].sort((a, b) => b.length - a.length)
 }
 
+// Headers drop whitespace around a value, so match the trimmed secret too.
+export function withTrimmed(secret: RedactionSecret): RedactionSecret[] {
+  if (typeof secret !== "string") return [secret]
+  const trimmed = secret.trim()
+  return trimmed === secret ? [secret] : [secret, trimmed]
+}
+
 export function redactKnownSecrets(
   input: string,
   values: readonly RedactionSecret[],
@@ -47,7 +54,7 @@ export function redactKnownSecrets(
   let output = input
   const secrets = [
     ...new Map(
-      values.flatMap((secret) => {
+      values.flatMap(withTrimmed).flatMap((secret) => {
         const value = typeof secret === "string" ? secret : secret.value
         return value
           ? [
@@ -109,6 +116,30 @@ export function redactResponseHeaders(
         ? REDACTED
         : redactKnownSecrets(value, secretValues),
     ]),
+  )
+}
+
+// A secret can also name the header, as an API key's header does. Transports
+// change the case of names, so names match in any case.
+export function redactSentHeaders(
+  headers: Record<string, string>,
+  secretValues: readonly RedactionSecret[],
+): Record<string, string> {
+  const nameSecrets = secretValues.map((secret) =>
+    typeof secret === "string"
+      ? secret.toLowerCase()
+      : { ...secret, value: secret.value.toLowerCase() },
+  )
+  return Object.fromEntries(
+    Object.entries(redactResponseHeaders(headers, secretValues)).map(
+      ([name, value]) => {
+        const lower = name.toLowerCase()
+        return [
+          redactKnownSecrets(lower, nameSecrets) === lower ? name : REDACTED,
+          value,
+        ]
+      },
+    ),
   )
 }
 

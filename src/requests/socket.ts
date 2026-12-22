@@ -1,8 +1,8 @@
 import { connect as netConnect, isIP, type Socket } from "node:net"
 import {
   connect as tlsConnect,
+  TLSSocket,
   type ConnectionOptions,
-  type TLSSocket,
 } from "node:tls"
 import type { Duplex } from "node:stream"
 import type { ConnectionPhases } from "../schema"
@@ -21,6 +21,54 @@ export function setConnectionPhases(
   phases: ConnectionPhases,
 ): void {
   responsePhases.set(response, phases)
+}
+
+// One exchange, reported when its connection is ready and before it is sent.
+export interface SentExchange {
+  reused: boolean
+  // The peer's address; through a proxy, that is the proxy's.
+  address?: string
+  // The target's TLS session, absent for HTTP.
+  tls?: { protocol: string; issuer?: string; certificate: string[] }
+  headers: Record<string, string>
+}
+
+export function describeExchange(
+  socket: Duplex,
+  secure: boolean,
+  reused: boolean,
+  headers: Record<string, string>,
+): SentExchange {
+  const { remoteAddress, remotePort } = socket as Socket
+  return {
+    reused,
+    ...(remoteAddress && {
+      address: `${isIP(remoteAddress) === 6 ? `[${remoteAddress}]` : remoteAddress}:${remotePort}`,
+    }),
+    ...(secure && socket instanceof TLSSocket && { tls: describeTls(socket) }),
+    headers,
+  }
+}
+
+function describeTls(socket: TLSSocket): NonNullable<SentExchange["tls"]> {
+  const parts: string[] = []
+  const certificate = socket.getPeerCertificate()
+  const name = certificate?.issuer?.CN ?? certificate?.issuer?.O
+  // The server chooses this text, so keep it short and printable.
+  const issuer = String(name ?? "")
+    .replace(/\p{C}/gu, "")
+    .slice(0, 80)
+  const expires = new Date(certificate?.valid_to ?? Number.NaN)
+  if (!Number.isNaN(expires.getTime()))
+    parts.push(
+      `${expires.getTime() < Date.now() ? "expired" : "expires"} ${expires.toISOString().slice(0, 10)}`,
+    )
+  if (!socket.authorized) parts.push("not verified")
+  return {
+    protocol: (socket.getProtocol() ?? "TLS").replace("TLSv", "TLS "),
+    ...(issuer && { issuer }),
+    certificate: parts,
+  }
 }
 
 // A proxy or server that never ends its head must not grow memory without bound.

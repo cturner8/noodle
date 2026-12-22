@@ -84,6 +84,15 @@ export function formatHeaderEntries(
   return headers.map((h) => `${h.key}: ${h.value}`).join("\n")
 }
 
+// After a redirect or auth exchange, the sent headers belong to another request.
+function detailRequestHeaders(entry: TimelineEntry) {
+  return buildDetailRequestHeaders(
+    entry.request.auth,
+    entry.request.headers,
+    entry.response?.timings?.legs ? undefined : entry.response?.sentHeaders,
+  )
+}
+
 export function TimelineDetailOverlay({
   visible,
   suspended = false,
@@ -230,7 +239,7 @@ export function TimelineDetailOverlay({
       return
     const headers =
       activeTab === "request"
-        ? buildDetailRequestHeaders(entry.request.auth, entry.request.headers)
+        ? detailRequestHeaders(entry)
         : entry.response
           ? Object.entries(entry.response.headers)
               .sort(([a], [b]) => a.localeCompare(b))
@@ -446,10 +455,7 @@ export function TimelineDetailOverlay({
 
   const method = entryMethod(entry)
   const status = entryStatus(entry)
-  const requestHeaders = buildDetailRequestHeaders(
-    entry.request.auth,
-    entry.request.headers,
-  )
+  const requestHeaders = detailRequestHeaders(entry)
   const responseHeaders = entry.response
     ? Object.entries(entry.response.headers)
         .sort(([a], [b]) => a.localeCompare(b))

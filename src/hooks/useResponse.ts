@@ -265,6 +265,7 @@ async function runSend(
         headers: progress.headers,
         bytes: 0,
         truncated: false,
+        sentHeaders: progress.sentHeaders,
         sentCookies: progress.sentCookies,
         cookies: progress.cookies,
         ...(progress.events && { events }),

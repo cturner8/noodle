@@ -332,6 +332,8 @@ export interface Response {
   timings?: ResponseTimings
   transfer?: ResponseTransfer
   network?: NetworkEvent[]
+  // Headers of the final exchange as written to the connection.
+  sentHeaders?: Record<string, string>
   sentCookies?: CookiePair[]
   cookies?: ResponseCookie[]
   // Parsed text/event-stream events, retained up to the stream byte cap.
@@ -365,6 +367,7 @@ export type NetworkEventType =
   | "proxy"
   | "tls"
   | "auth"
+  | "connection"
 
 export interface NetworkEvent {
   timeMs: number
@@ -428,6 +431,7 @@ export interface TimelineEntry {
     status: number
     statusText: string
     headers: Record<string, string>
+    sentHeaders?: Record<string, string>
     body?: string
     bodyKind?: "binary"
     contentType?: string

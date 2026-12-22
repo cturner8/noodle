@@ -11,11 +11,13 @@ import { pipeline, Readable, type Duplex } from "node:stream"
 import type { ReadableStream as NodeReadableStream } from "node:stream/web"
 import type { ConnectionPhases } from "../schema"
 import {
+  describeExchange,
   nodeTlsOptions,
   openProxySocket,
   openSocket,
   setConnectionPhases,
   unbracket,
+  type SentExchange,
 } from "./socket"
 
 // fetch() with the same inputs, on sockets Noodle opens itself, so the response
@@ -25,6 +27,7 @@ export const transport = { fetch: httpFetch }
 export interface TransportInit extends BunFetchRequestInit {
   // Header names as the user wrote them; Headers keeps only lowercase names.
   headerNames?: Iterable<string>
+  onSend?: (exchange: SentExchange) => void
 }
 
 type Open = (signal: AbortSignal) => Promise<{
@@ -123,12 +126,13 @@ export async function httpFetch(
     )
   }
   const via = forward ? proxy : target
+  const sentHeaders = wireHeaders(headers, init.headerNames ?? [])
   const options: RequestOptions & ConnectOptions = {
     host: unbracket(via.hostname),
     port: Number(via.port || (via.protocol === "https:" ? 443 : 80)),
     method,
     path: forward ? target.href : `${target.pathname}${target.search}`,
-    headers: wireHeaders(headers, init.headerNames ?? []),
+    headers: sentHeaders,
     agent,
     ...(signal && { noodleSignal: signal }),
   }
@@ -148,6 +152,9 @@ export async function httpFetch(
     signal?.addEventListener("abort", onAbort, { once: true })
     req.once("socket", (socket) => {
       phases = req.reusedSocket ? {} : (socketPhases.get(socket) ?? {})
+      init.onSend?.(
+        describeExchange(socket, secure, req.reusedSocket, sentHeaders),
+      )
     })
     req.once("error", (error) => {
       release()

@@ -50,6 +50,7 @@ import { findRequestById } from "./ui/tree"
 import {
   executionResultSecrets,
   redactKnownSecrets,
+  redactSentHeaders,
   redactResponseTransfer,
   requestSensitiveValues,
   responseSensitiveValues,
@@ -515,18 +516,27 @@ export async function executeRequestLifecycle(options: {
               ]),
             )
         : undefined,
-      // Live SSE events leave the lifecycle redacted, like network events; raw chunks do not.
+      // Live SSE events and sent headers leave the lifecycle redacted, like network events; raw chunks do not.
       onBodyProgress: transport.onBodyProgress
         ? (progress) =>
             transport.onBodyProgress?.(
-              progress.events
+              progress.events || progress.sentHeaders
                 ? {
                     ...progress,
-                    events: redactSseEvents(progress.events, [
-                      ...secretValues,
-                      ...runtimeSecrets,
-                      ...responseSensitiveValues(progress),
-                    ]),
+                    ...(progress.sentHeaders && {
+                      sentHeaders: redactSentHeaders(progress.sentHeaders, [
+                        ...secretValues,
+                        ...runtimeSecrets,
+                        ...responseSensitiveValues(progress),
+                      ]),
+                    }),
+                    ...(progress.events && {
+                      events: redactSseEvents(progress.events, [
+                        ...secretValues,
+                        ...runtimeSecrets,
+                        ...responseSensitiveValues(progress),
+                      ]),
+                    }),
                   }
                 : progress,
             )
@@ -732,6 +742,11 @@ function lifecycleResponse(
     ...rawResponse,
     ...(rawResponse.network
       ? { network: redactNetworkEvents(rawResponse.network, secretValues) }
+      : {}),
+    ...(rawResponse.sentHeaders
+      ? {
+          sentHeaders: redactSentHeaders(rawResponse.sentHeaders, secretValues),
+        }
       : {}),
     ...(rawResponse.events
       ? { events: redactSseEvents(rawResponse.events, secretValues) }
