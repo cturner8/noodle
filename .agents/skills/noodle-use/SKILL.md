@@ -37,22 +37,22 @@ Collection runs can save the existing JSON envelope with `--json --output result
 
 ## Quick routing
 
-| Intent | Read |
-|--------|------|
-| Create new collection, request, folder, or environment | [workflows/create.md](workflows/create.md) |
-| Configure collection metadata, history, cookies, proxy, or TLS | [workflows/create.md](workflows/create.md#configure-collection-settings) |
-| Script collection discovery, validation, execution, or simple mutations | [workflows/automation.md](workflows/automation.md) |
-| Refactor, rename, restructure existing collection | [workflows/organize.md](workflows/organize.md) |
-| Audit collection for REST best practices and security | [workflows/evaluate.md](workflows/evaluate.md) |
-| Import or export OpenAPI, Swagger, Postman, or Insomnia collections via CLI | [workflows/import.md](workflows/import.md) |
-| Convert a cURL command or unsupported format at file level | [workflows/convert.md](workflows/convert.md) |
-| Understand file formats, schemas, field rules | [schema.md](schema.md) |
-| Author JavaScript with external-editor types | [noodle-script.d.ts](noodle-script.d.ts) |
-| Look up every scripting member, phase, and fixed limit | [reference/script-api.md](reference/script-api.md) |
-| Understand naming conventions, ID rules, variable syntax | [reference/conventions.md](reference/conventions.md) |
-| Read/write ~/.config/noodle/ settings | [reference/config.md](reference/config.md) |
-| See annotated example files | [reference/examples.md](reference/examples.md) |
-| Find troubleshooting, TUI guidance, or examples beyond bundled references | [Online documentation index](https://noodlerest.dev/llms.txt) |
+| Intent                                                                      | Read                                                                     |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Create new collection, request, folder, or environment                      | [workflows/create.md](workflows/create.md)                               |
+| Configure collection metadata, history, cookies, proxy, or TLS              | [workflows/create.md](workflows/create.md#configure-collection-settings) |
+| Script collection discovery, validation, execution, or simple mutations     | [workflows/automation.md](workflows/automation.md)                       |
+| Refactor, rename, restructure existing collection                           | [workflows/organize.md](workflows/organize.md)                           |
+| Audit collection for REST best practices and security                       | [workflows/evaluate.md](workflows/evaluate.md)                           |
+| Import or export OpenAPI, Swagger, Postman, or Insomnia collections via CLI | [workflows/import.md](workflows/import.md)                               |
+| Convert a cURL command or unsupported format at file level                  | [workflows/convert.md](workflows/convert.md)                             |
+| Understand file formats, schemas, field rules                               | [schema.md](schema.md)                                                   |
+| Author JavaScript with external-editor types                                | [noodle-script.d.ts](noodle-script.d.ts)                                 |
+| Look up every scripting member, phase, and fixed limit                      | [reference/script-api.md](reference/script-api.md)                       |
+| Understand naming conventions, ID rules, variable syntax                    | [reference/conventions.md](reference/conventions.md)                     |
+| Read/write ~/.config/noodle/ settings                                       | [reference/config.md](reference/config.md)                               |
+| See annotated example files                                                 | [reference/examples.md](reference/examples.md)                           |
+| Find troubleshooting, TUI guidance, or examples beyond bundled references   | [Online documentation index](https://noodlerest.dev/llms.txt)            |
 
 When bundled references do not answer the question, consult the online documentation index. Start with its abridged documentation and fetch the complete documentation only if needed. Check `noodle --version` before relying on features described online, since the site may document a newer version. Routine collection tasks should use bundled references without requiring network access.
 
@@ -61,6 +61,7 @@ When bundled references do not answer the question, consult the online documenta
 These apply to ALL operations. Read before any workflow.
 
 ### Non-interactive CLI first
+
 Do NOT import noodle's internal modules or run `bun`. Never run `noodle` in TUI mode; that's for humans. Use supported non-interactive commands (`workspace list`, `collection ...`, `request ...`, `environment set`, `secret ...`, `cookie ...`, `import`, and `export`) when they fully express the task. Use direct `.yml`, `.env`, and `.js` edits for folders, request bodies, auth, headers, params, inline or external pre/post scripts and tests, captures, assertions, new environment files, secret declarations, and conversions not supported by the CLI. Pass `--json` when output will be consumed programmatically.
 
 ### Foreign scripts
@@ -79,14 +80,17 @@ source are left unconverted. Script-free requests import normally. See
 [import details](workflows/import.md#script-compatibility).
 
 ### Variable syntax
+
 `$VARNAME` (no braces), where names match `^\w+$`. Use `$$` for a literal dollar: `$$NAME` sends `$NAME`, while `$$$NAME` sends a literal `$` followed by the resolved value. Values resolve once; substituted values are not scanned again. In request YAML substitution applies to `url`; enabled header values; enabled query-param names and values; `path_params` names and values; `body`; enabled `form_data` names and values; `file_path`; supported auth string fields and enabled OAuth 2 additional parameters; and string values nested inside assertion expectations. Disabled entries are preserved exactly until enabled. Every evaluated reference must resolve from the selected environment or a committed capture/script RunScope value from an earlier request in the same collection run.
 
 ### Random and time body values
+
 Use `$random.uuid`, `$random.email()`, or `$random.number({"min":18,"max":80})` in JSON, text/XML bodies and enabled text-valued form fields. Calls take JSON literals, generate once per occurrence before pre-scripts, and reuse the existing [random catalog](schema.md#script-random-api), except `seed`. JSON strings escape generated text; standalone placeholders preserve JSON types. `$$random.uuid` is literal. URLs, headers, auth, form names and file paths do not support these generators. See [body templates](schema.md#random-body-templates) for quoting, limits, and lifecycle rules.
 
 Use `$time.now` for Unix milliseconds, `$time.unix` for Unix seconds, and `$time.iso` for an ISO timestamp in the same body fields. They share one instant per request execution. All existing `noodle.time` methods are available with JSON arguments, such as `$time.format("2026-01-01", "YYYY-MM-DD")`. The body editor and text form values autocomplete both namespaces with descriptions, signatures, and examples. See [time body templates](schema.md#time-body-templates).
 
 ### Response capture
+
 Use a top-level `capture` mapping to pass response values to later requests in one ordered `collection run`:
 
 ```yaml
@@ -104,6 +108,7 @@ capture:
 Names use `^\w+$`. Every entry is an object with required `value`, optional `persist: secret|environment`, and optional `enabled: false`; scalar shorthand is invalid. Expressions use the same `status`, `response.time`, case-insensitive `headers.<name>`, and JSON `body` path grammar as assertions and are not variable-substituted. Disabled declarations produce no results, failures, summary counts, timeline outcomes, RunScope mutations, or writes. Environment values load first, RunScope values override them, and the latest successful capture or script write wins. Missing or invalid traversal fails without creating or replacing a variable. Successful values from the same block still commit before post and assertions, so the same request's post script can read them. On manual TUI sends and CLI `request run`, successful captures with `persist` update the active or selected environment even when HTTP status, post, or a later assertion fails, using the captured value rather than a post overwrite. Missing environments and write failures fail that capture while preserving the response and other successful writes. `collection run` and the TUI collection Runner always keep captures transient. Secret capture values and captures from sensitive response headers are fully redacted from TUI and JSON capture results. Human users edit persistence with the Capture row Select; Run Collection remains a transient result inspector.
 
 ### Assertions and declarative execution
+
 Use a top-level `assert` list for response contracts:
 
 ```yaml
@@ -236,6 +241,7 @@ and `testScriptErrors` when tests exist. Fail-fast waits for all diagnostics.
 Known secrets are redacted, and human output omits log text.
 
 ### Redirect and timeout safety
+
 Noodle rejects HTTPS-to-HTTP redirects. When a redirect changes origin, it
 removes sensitive headers and headers containing known secrets, disables request
 auth, and refuses to preserve a body containing a known secret. Redirects that
@@ -246,20 +252,25 @@ credentials in declared secret variables so Noodle can apply these protections.
 For chaining, place the producer before its consumers and use `$captured_name` in later request fields. `collection run` and the TUI Runner share one transient scope in collection order after target and tag filtering, with a fresh scope for each dataset row; `request run` and manual sends use isolated scopes. In the Runner, choose requests or folders, environment, Include tags, Exclude tags, fail-fast, delay, and an optional Data file, then inspect ordered Results. See [automation](workflows/automation.md) and [annotated create/fetch/delete and login examples](reference/examples.md#chained-requests-with-response-capture).
 
 ### File extension
+
 `.yml` NOT `.yaml`. Requests are one-per-file. Folders use `folder.yml`.
 
 ### ID convention
+
 File at `auth/login.yml` → ID = `"auth/login"` (relative path minus `.yml`). Used for: tree navigation, file I/O, timeline storage, and UI state. Timeline YAML lives at `.timeline/auth/login.yml`; large bodies may be stored beside it in `.timeline/auth/login.yml.bodies/`. Treat both as generated, sensitive data and do not edit body references manually.
 
 ### Environment format
-Dotenv-style `.env` files in `<collection>/.environments/`. Variable names match `^\w+$`; `_color` is reserved. `KEY=value` declares a public variable, preserving everything after the first `=` exactly, including trailing spaces. `# KEY=value` disables it. `# @secret KEY` immediately followed by a blank `KEY=` declares an enabled secure value; use a commented blank placeholder to disable it. Secret values live in the OS credential vault, with `process.env.KEY` taking precedence. On headless Linux, the vault requires a running Secret Service provider such as GNOME Keyring or KWallet, a user D-Bus session, and an unlocked keyring collection; see the [Linux secret storage setup](https://noodlerest.dev/docs/reference/environment-format/#linux-and-headless-environments) guide when `secret set` reports that the `login` collection is unavailable. For unattended automation, prefer the same-named process environment variable or an external secret manager. `_color=<name>` sets sidebar badge color. Valid colors: primary, secondary, accent, error, warning, success, info, text, textMuted, background, backgroundPanel, backgroundElement, border, borderActive, borderSubtle.
+
+Dotenv-style `.env` files in `<collection>/.environments/`. Variable names match `^\w+$`; `_color` is reserved. `KEY=value` declares a public variable, preserving everything after the first `=` exactly, including trailing spaces. `# KEY=value` disables it. `# @secret KEY` immediately followed by a blank `KEY=` declares an enabled secure value; use a commented blank placeholder to disable it. A blank declaration is valid without a vault value, in which case the editor warns that `$KEY` must come from the process environment. `process.env.KEY` takes precedence over a stored OS credential-vault value. A referenced secret with neither source fails before sending with an unresolved-variable error naming `KEY`; clearing an existing secret removes its vault value. On headless Linux, the vault requires a running Secret Service provider such as GNOME Keyring or KWallet, a user D-Bus session, and an unlocked keyring collection; see the [Linux secret storage setup](https://noodlerest.dev/docs/reference/environment-format/#linux-and-headless-environments) guide when `secret set` reports that the `login` collection is unavailable. For unattended automation, prefer the same-named process environment variable or an external secret manager. `_color=<name>` sets sidebar badge color. Valid colors: primary, secondary, accent, error, warning, success, info, text, textMuted, background, backgroundPanel, backgroundElement, border, borderActive, borderSubtle.
 
 ### Folder inheritance
+
 - `folder.yml` applies only inside its folder directory. A root-level `folder.yml` is ignored by the loader.
 - Request and non-root folder `tags` are case-sensitive, non-empty trimmed strings. A request's effective tags are the union of its own tags and all ancestor folder tags. Tags cannot be removed downstream.
 - Headers merge additively: folder header only applies if child request doesn't have the same header key.
 - Auth: omitted `auth` and `type: inherit` inherit. Noodle uses the first auth on the request, then folders from the nearest to the outermost, then collection `settings.yml` `auth`. `type: none` on a request or folder sends no auth and stops the search. See [auth inheritance](schema.md#auth-inheritance).
 - `folder.yml` format:
+
 ```yaml
 meta:
   name: Display Name
@@ -273,9 +284,11 @@ auth:
   type: bearer
   token: $TOKEN
 ```
+
 `meta` and `tags` are optional. `meta.seq` controls sort order (lower = first, undefined = last). `meta.name` overrides display name (defaults to directory name).
 
 ### Collection settings
+
 `settings.yml` at collection root supports generated `collection_id` plus optional
 `name`, multiline `description`, `timeline_max_entries`, `environment`, `cookies`,
 `proxy`, `tls`, and `hooks` fields. See [setup and teardown](#collection-setup-and-teardown) for saved request IDs.
@@ -300,10 +313,13 @@ Settings parsing is strict: malformed YAML, unknown keys, wrong types, and
 invalid proxy/TLS/cookie blocks fail collection opening, auditing, and execution.
 
 ### Path safety
+
 When creating/deleting files, only operate within the collection directory. Never create files outside the collection root. IDs must not contain `..`, leading `/`, backslashes, empty path segments, or hidden path segments.
 
 ### Authorization
+
 Auth types: `none`, `inherit`, `bearer`, `basic`, `ntlm`, `api_key`, `aws_sigv4`, `oauth1`, `oauth2`.
+
 - `none`: No auth. Write `auth: { type: none }` explicitly; it also stops inheritance from folders and the collection. Omitting `auth` inherits.
 - `inherit`: Inherit folder or collection auth. Same as omitting `auth`; the serializer omits it. Not valid in collection `settings.yml`.
 - `bearer`: `{ type: bearer, token: "$TOKEN" }`
@@ -332,7 +348,6 @@ request. HTTP/cookie effects are not rolled back. Limits: one outstanding call,
 ten calls per top-level request, four child levels, 30-second ancestor-bounded
 wall time, and 500 ms VM execution excluding network waiting. See
 [the full contract](schema.md#async-scripts-and-request-chaining).
-
 
 ## Inherited scripts and tests
 
@@ -371,7 +386,6 @@ Inherited blocks share a 64 KiB console-text budget and a 256 KiB test-record
 budget per request. Logs become `[TRUNCATED]` at the limit; exhausted test
 records produce a test script error, and later blocks are still invoked.
 
-
 ## CSV and JSON iteration data
 
 ```bash
@@ -390,7 +404,10 @@ quoted commas and multiline fields; a UTF-8 BOM is accepted. JSON requires a
 non-empty array of objects and preserves JSON value types:
 
 ```json
-[{ "user_id": 1, "active": true }, { "user_id": 2, "active": false }]
+[
+  { "user_id": 1, "active": true },
+  { "user_id": 2, "active": false }
+]
 ```
 
 The entire file is validated before requests are sent. Empty files, invalid or

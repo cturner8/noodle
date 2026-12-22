@@ -6,29 +6,29 @@ Complete file format specifications for noodle collections. All fields, all type
 
 One request per file. Fields:
 
-| Field | Required | Type | Default | Description |
-|-------|----------|------|---------|-------------|
-| `name` | yes | string | n/a | Display name for the request |
-| `method` | yes | string | n/a | HTTP method: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS` |
-| `url` | yes | string | n/a | Full URL. May contain `$var` references |
-| `timeout` | yes | number | `0` | Request timeout in ms. `0` = no timeout. Expiry is a transport failure. |
-| `tags` | no | list of strings | n/a | Case-sensitive suite tags. Every item must be non-empty and already trimmed. |
-| `followRedirects` | no | boolean | `true` | Follow redirects with downgrade and cross-origin secret protections |
-| `maxRedirects` | no | number | `5` | Maximum redirect chain length |
-| `sendCookies` | no | boolean | `true` | Send matching cookies from the collection jar. `false` still captures response cookies. |
-| `body_type` | no | string | `"none"` | Body encoding: `none`, `json`, `xml`, `multipart`, `urlencoded`, `binary` |
-| `headers` | no | map | `{}` | Request headers. Omit if empty |
-| `params` | no | list | `[]` | URL query parameters. Omit if empty. See format below. |
-| `path_params` | no | list | `[]` | Values for `:name` URL path tokens. Omit if empty. See format below. |
-| `body` | no | string | n/a | Raw request body. Omit if no body |
-| `form_data` | no | list | n/a | Multipart form entries. Omit if empty |
-| `file_path` | no | string | n/a | Path to file for binary uploads. `@/` starts at the user's home directory |
-| `auth` | no | map | inherit | Auth config. Omit to inherit folder or collection auth; use `type: none` for no auth |
-| `tls` | no | map | n/a | Per-request TLS override. Supports only `verify: true|false` |
-| `scripts` | no | map | n/a | Optional string-valued inline `pre` and `post` phases |
-| `tests` | no | string | n/a | Inline synchronous or async programmable tests, evaluated after declarative assertions |
-| `capture` | no | map | None | Response expressions captured as run-scoped variables |
-| `assert` | no | list | None | Response assertions evaluated by manual TUI sends and non-interactive run commands |
+| Field             | Required | Type            | Default  | Description                                                                             |
+| ----------------- | -------- | --------------- | -------- | --------------------------------------------------------------------------------------- |
+| `name`            | yes      | string          | n/a      | Display name for the request                                                            |
+| `method`          | yes      | string          | n/a      | HTTP method: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`                 |
+| `url`             | yes      | string          | n/a      | Full URL. May contain `$var` references                                                 |
+| `timeout`         | yes      | number          | `0`      | Request timeout in ms. `0` = no timeout. Expiry is a transport failure.                 |
+| `tags`            | no       | list of strings | n/a      | Case-sensitive suite tags. Every item must be non-empty and already trimmed.            |
+| `followRedirects` | no       | boolean         | `true`   | Follow redirects with downgrade and cross-origin secret protections                     |
+| `maxRedirects`    | no       | number          | `5`      | Maximum redirect chain length                                                           |
+| `sendCookies`     | no       | boolean         | `true`   | Send matching cookies from the collection jar. `false` still captures response cookies. |
+| `body_type`       | no       | string          | `"none"` | Body encoding: `none`, `json`, `xml`, `multipart`, `urlencoded`, `binary`               |
+| `headers`         | no       | map             | `{}`     | Request headers. Omit if empty                                                          |
+| `params`          | no       | list            | `[]`     | URL query parameters. Omit if empty. See format below.                                  |
+| `path_params`     | no       | list            | `[]`     | Values for `:name` URL path tokens. Omit if empty. See format below.                    |
+| `body`            | no       | string          | n/a      | Raw request body. Omit if no body                                                       |
+| `form_data`       | no       | list            | n/a      | Multipart form entries. Omit if empty                                                   |
+| `file_path`       | no       | string          | n/a      | Path to file for binary uploads. `@/` starts at the user's home directory               |
+| `auth`            | no       | map             | inherit  | Auth config. Omit to inherit folder or collection auth; use `type: none` for no auth    |
+| `tls`             | no       | map             | n/a      | Per-request TLS override. Supports only `verify: true                                   | false` |
+| `scripts`         | no       | map             | n/a      | Optional string-valued inline `pre` and `post` phases                                   |
+| `tests`           | no       | string          | n/a      | Inline synchronous or async programmable tests, evaluated after declarative assertions  |
+| `capture`         | no       | map             | None     | Response expressions captured as run-scoped variables                                   |
+| `assert`          | no       | list            | None     | Response assertions evaluated by manual TUI sends and non-interactive run commands      |
 
 Noodle rejects HTTPS-to-HTTP redirects. On an origin change it disables request
 auth, strips sensitive headers and headers containing known secret values, and
@@ -73,7 +73,6 @@ Noodle synchronizes path-param names with URL tokens. Values can use `$var`
 references and must resolve in the active environment before sending.
 
 <a id="inline-pre-request-script"></a>
-
 
 ### Inherited scripts and tests
 
@@ -143,22 +142,22 @@ Source is never variable-substituted. Network APIs and state mutations are unava
 Every matcher supports `.not`, for example `expect(value).not.toBeNull()`.
 Type errors fail even with `.not`:
 
-| Matcher | Behavior |
-| --- | --- |
-| `toBe(expected)` | `Object.is`, including `NaN` and signed zero; objects compare by identity |
-| `toEqual(expected)` | Typed deep JSON equality; array order matters, object key order does not |
-| `toBeTruthy()` / `toBeFalsy()` | JavaScript truthiness |
-| `toBeDefined()` | Value is not `undefined`; JSON `null` is defined |
-| `toBeNull()` | Value is exactly `null` |
-| `toContain(expected)` | String substring or deep-equal JSON array element |
-| `toMatch(pattern)` | String regex without flags, or RegExp with its explicit flags; leaves `lastIndex` unchanged |
-| `toBeGreaterThan(expected)` / `toBeGreaterThanOrEqual(expected)` | Finite numeric comparison, without coercion |
-| `toBeLessThan(expected)` / `toBeLessThanOrEqual(expected)` | Finite numeric comparison, without coercion |
-| `toMatchSchema(schema)` | JSON Schema draft-07 validation with standard formats and local references |
-| `toHaveProperty(key, expected?)` | Own literal string property, optionally compared with deep equality; dots do not traverse |
-| `toHaveLength(length)` | String or array length; expected length is a non-negative safe integer |
-| `toBeTypeOf(type)` | JavaScript `typeof`, including `object` for null; rejects invalid type names |
-| `toMatchObject(partial)` | Recursive object subset; arrays compare completely and in order |
+| Matcher                                                          | Behavior                                                                                    |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `toBe(expected)`                                                 | `Object.is`, including `NaN` and signed zero; objects compare by identity                   |
+| `toEqual(expected)`                                              | Typed deep JSON equality; array order matters, object key order does not                    |
+| `toBeTruthy()` / `toBeFalsy()`                                   | JavaScript truthiness                                                                       |
+| `toBeDefined()`                                                  | Value is not `undefined`; JSON `null` is defined                                            |
+| `toBeNull()`                                                     | Value is exactly `null`                                                                     |
+| `toContain(expected)`                                            | String substring or deep-equal JSON array element                                           |
+| `toMatch(pattern)`                                               | String regex without flags, or RegExp with its explicit flags; leaves `lastIndex` unchanged |
+| `toBeGreaterThan(expected)` / `toBeGreaterThanOrEqual(expected)` | Finite numeric comparison, without coercion                                                 |
+| `toBeLessThan(expected)` / `toBeLessThanOrEqual(expected)`       | Finite numeric comparison, without coercion                                                 |
+| `toMatchSchema(schema)`                                          | JSON Schema draft-07 validation with standard formats and local references                  |
+| `toHaveProperty(key, expected?)`                                 | Own literal string property, optionally compared with deep equality; dots do not traverse   |
+| `toHaveLength(length)`                                           | String or array length; expected length is a non-negative safe integer                      |
+| `toBeTypeOf(type)`                                               | JavaScript `typeof`, including `object` for null; rejects invalid type names                |
+| `toMatchObject(partial)`                                         | Recursive object subset; arrays compare completely and in order                             |
 
 Cyclic values, unsafe prototypes/keys, accessors, non-transferable values, and
 oversized matcher values are rejected. Deep equality requires JSON-compatible
@@ -300,21 +299,21 @@ Noodle APIs are properties of the frozen, null-prototype `noodle` global.
 `console` and JavaScript built-ins remain global. Existing scripts must prefix
 API accesses with `noodle.`; the old bare API globals are unavailable.
 
-| API | Members |
-| --- | --- |
-| `noodle.request` | `url: string` and `method: Method`; read/write in pre, read-only in post |
-| `noodle.request.headers` | `get(name)`, `has(name)`, `set(name, value)`, `delete(name)` |
-| `noodle.request.params` | `get(name)`, `getAll(name)`, `set(name, value)`, `append(name, value)`, `delete(name)` |
-| `noodle.request.body` | `text()`, `json()`, `setText(value)`, `setJson(value)`, `clear()` |
-| `noodle.request.auth` | `clear()`, `setBearer(token)`, `setBasic(username, password)`, `setApiKey(key, value, placement)` |
-| `noodle.env` | `get(name)` |
-| `noodle.run` | `get(name)`, `set(name, value, options?)`, `unset(name, options?)`; options: `{ persist: "environment" \| "secret" }` |
-| `noodle.crypto` | `sha256(value, encoding)`, `hmacSha256(secret, value, encoding)`, `randomBytes(size, encoding)` |
-| `noodle.random` | Frozen synchronous English test-data generators; see [catalog and options](#script-random-api) |
-| `noodle.time` | Frozen date/time helpers; see [methods and formats](#script-time-api) |
-| `console` | `log(...values)`, `info(...values)`, `warn(...values)`, `error(...values)` |
-| `noodle.response` (post only) | Read-only `status`, `statusText`, `timeMs`; `headers.get(name)`, `headers.has(name)`, `text()`, `json()` |
-| `noodle.cookies` (post only, when available) | `get(name)`, `set(input)`, `delete(name)` |
+| API                                          | Members                                                                                                               |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `noodle.request`                             | `url: string` and `method: Method`; read/write in pre, read-only in post                                              |
+| `noodle.request.headers`                     | `get(name)`, `has(name)`, `set(name, value)`, `delete(name)`                                                          |
+| `noodle.request.params`                      | `get(name)`, `getAll(name)`, `set(name, value)`, `append(name, value)`, `delete(name)`                                |
+| `noodle.request.body`                        | `text()`, `json()`, `setText(value)`, `setJson(value)`, `clear()`                                                     |
+| `noodle.request.auth`                        | `clear()`, `setBearer(token)`, `setBasic(username, password)`, `setApiKey(key, value, placement)`                     |
+| `noodle.env`                                 | `get(name)`                                                                                                           |
+| `noodle.run`                                 | `get(name)`, `set(name, value, options?)`, `unset(name, options?)`; options: `{ persist: "environment" \| "secret" }` |
+| `noodle.crypto`                              | `sha256(value, encoding)`, `hmacSha256(secret, value, encoding)`, `randomBytes(size, encoding)`                       |
+| `noodle.random`                              | Frozen synchronous English test-data generators; see [catalog and options](#script-random-api)                        |
+| `noodle.time`                                | Frozen date/time helpers; see [methods and formats](#script-time-api)                                                 |
+| `console`                                    | `log(...values)`, `info(...values)`, `warn(...values)`, `error(...values)`                                            |
+| `noodle.response` (post only)                | Read-only `status`, `statusText`, `timeMs`; `headers.get(name)`, `headers.has(name)`, `text()`, `json()`              |
+| `noodle.cookies` (post only, when available) | `get(name)`, `set(input)`, `delete(name)`                                                                             |
 
 In post, request readers reflect the final
 Noodle-prepared HTTP leg after signing and cookie/header preparation: effective
@@ -411,17 +410,17 @@ Frozen `noodle.time` and its methods are available in both pre and post scripts.
 Helpers return strings or numbers, not `Date` objects. JavaScript `Date` and
 `noodle.random.timestamp()` / `isoTimestamp()` remain available.
 
-| Method | Result |
-| --- | --- |
-| `now()` | Current Unix milliseconds |
-| `unix(value?)` | Unix seconds, rounded down; defaults to now |
-| `fromUnix(seconds)` | Convert numeric Unix seconds to milliseconds |
-| `parse(text)` | Parse an ISO date or timestamp into milliseconds |
-| `iso(value?)` | UTC ISO timestamp; defaults to now |
-| `format(value, pattern, options?)` | Format with optional `{ timeZone }`; defaults to UTC |
-| `add(value, amount, unit)` | Add an elapsed duration and return milliseconds |
-| `subtract(value, amount, unit)` | Subtract an elapsed duration and return milliseconds |
-| `diff(a, b, unit?)` | Signed elapsed difference `a - b`; defaults to milliseconds |
+| Method                             | Result                                                      |
+| ---------------------------------- | ----------------------------------------------------------- |
+| `now()`                            | Current Unix milliseconds                                   |
+| `unix(value?)`                     | Unix seconds, rounded down; defaults to now                 |
+| `fromUnix(seconds)`                | Convert numeric Unix seconds to milliseconds                |
+| `parse(text)`                      | Parse an ISO date or timestamp into milliseconds            |
+| `iso(value?)`                      | UTC ISO timestamp; defaults to now                          |
+| `format(value, pattern, options?)` | Format with optional `{ timeZone }`; defaults to UTC        |
+| `add(value, amount, unit)`         | Add an elapsed duration and return milliseconds             |
+| `subtract(value, amount, unit)`    | Subtract an elapsed duration and return milliseconds        |
+| `diff(a, b, unit?)`                | Signed elapsed difference `a - b`; defaults to milliseconds |
 
 `value`, `a`, and `b` accept finite epoch milliseconds or ISO strings. Date-only
 `YYYY-MM-DD` values mean midnight UTC. Date-times use
@@ -440,14 +439,14 @@ not supported.
 
 Patterns contain 1 through 512 characters and support:
 
-| Token | Meaning |
-| --- | --- |
-| `YYYY` | Four-digit year, or signed expanded year outside 0000 through 9999 |
-| `MM`, `DD` | Two-digit month and day |
-| `HH`, `mm`, `ss` | Two-digit 24-hour clock, minutes, and seconds |
-| `SSS` | Three-digit milliseconds |
-| `Z`, `ZZ` | UTC offset with or without colons, such as `-03:00` or `-0300` |
-| `[text]` | Literal text, such as `[T]` in an ISO-like pattern |
+| Token            | Meaning                                                            |
+| ---------------- | ------------------------------------------------------------------ |
+| `YYYY`           | Four-digit year, or signed expanded year outside 0000 through 9999 |
+| `MM`, `DD`       | Two-digit month and day                                            |
+| `HH`, `mm`, `ss` | Two-digit 24-hour clock, minutes, and seconds                      |
+| `SSS`            | Three-digit milliseconds                                           |
+| `Z`, `ZZ`        | UTC offset with or without colons, such as `-03:00` or `-0300`     |
+| `[text]`         | Literal text, such as `[T]` in an ISO-like pattern                 |
 
 Punctuation is literal. Unsupported letter tokens and unmatched or nested
 brackets are errors. Historical timezone offsets retain seconds when needed,
@@ -460,13 +459,13 @@ independent of the machine's locale and default timezone. Zone rules come from
 the bundled runtime's timezone data.
 
 ```js
-const now = noodle.time.now();
-const expiresAt = noodle.time.add(now, 15, "minutes");
-noodle.request.headers.set("X-Timestamp", noodle.time.iso(now));
-noodle.run.set("expiresAt", expiresAt);
+const now = noodle.time.now()
+const expiresAt = noodle.time.add(now, 15, "minutes")
+noodle.request.headers.set("X-Timestamp", noodle.time.iso(now))
+noodle.run.set("expiresAt", expiresAt)
 const local = noodle.time.format(now, "YYYY-MM-DD HH:mm:ss Z", {
   timeZone: "America/Santiago",
-});
+})
 ```
 
 Apply generated values directly to the current request. Values stored with
@@ -530,28 +529,28 @@ types and extra arguments throw `ScriptApiValidationError` before generation.
 
 All names below use the `noodle.random.` prefix:
 
-| Category | Methods |
-| --- | --- |
-| Identifiers | `uuid()`, `id()`, `nanoId()` |
-| Primitives | `number()`, `float()`, `boolean()`, `alphaNumeric()`, `abbreviation()` |
-| Names | `name()`, `firstName()`, `lastName()`, `namePrefix()`, `nameSuffix()` |
-| Contact | `email()`, `exampleEmail()`, `username()`, `password()`, `phone()`, `phoneWithExtension()` |
-| Location | `address()`, `streetName()`, `city()`, `country()`, `countryCode()`, `latitude()`, `longitude()` |
-| Internet | `ipv4()`, `ipv6()`, `macAddress()`, `url()`, `domainName()`, `domainSuffix()`, `domainWord()`, `userAgent()`, `protocol()` |
-| Language/version | `locale()`, `semver()` |
-| Dates/time | `datePast()`, `dateFuture()`, `dateRecent()`, `weekday()`, `month()`, `timestamp()`, `isoTimestamp()` |
-| Colors | `color()`, `hexColor()` |
-| Words/grammar | `word()`, `words()`, `noun()`, `verb()`, `ingVerb()`, `adjective()`, `phrase()` |
-| Lorem ipsum | `loremWord()`, `loremWords()`, `loremSentence()`, `loremSentences()`, `loremParagraph()`, `loremParagraphs()`, `loremText()`, `loremSlug()`, `loremLines()` |
-| Companies | `companyName()`, `companySuffix()` |
+| Category          | Methods                                                                                                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identifiers       | `uuid()`, `id()`, `nanoId()`                                                                                                                                                 |
+| Primitives        | `number()`, `float()`, `boolean()`, `alphaNumeric()`, `abbreviation()`                                                                                                       |
+| Names             | `name()`, `firstName()`, `lastName()`, `namePrefix()`, `nameSuffix()`                                                                                                        |
+| Contact           | `email()`, `exampleEmail()`, `username()`, `password()`, `phone()`, `phoneWithExtension()`                                                                                   |
+| Location          | `address()`, `streetName()`, `city()`, `country()`, `countryCode()`, `latitude()`, `longitude()`                                                                             |
+| Internet          | `ipv4()`, `ipv6()`, `macAddress()`, `url()`, `domainName()`, `domainSuffix()`, `domainWord()`, `userAgent()`, `protocol()`                                                   |
+| Language/version  | `locale()`, `semver()`                                                                                                                                                       |
+| Dates/time        | `datePast()`, `dateFuture()`, `dateRecent()`, `weekday()`, `month()`, `timestamp()`, `isoTimestamp()`                                                                        |
+| Colors            | `color()`, `hexColor()`                                                                                                                                                      |
+| Words/grammar     | `word()`, `words()`, `noun()`, `verb()`, `ingVerb()`, `adjective()`, `phrase()`                                                                                              |
+| Lorem ipsum       | `loremWord()`, `loremWords()`, `loremSentence()`, `loremSentences()`, `loremParagraph()`, `loremParagraphs()`, `loremText()`, `loremSlug()`, `loremLines()`                  |
+| Companies         | `companyName()`, `companySuffix()`                                                                                                                                           |
 | Business language | `businessPhrase()`, `businessAdjective()`, `businessBuzzword()`, `businessNoun()`, `catchPhrase()`, `catchPhraseAdjective()`, `catchPhraseDescriptor()`, `catchPhraseNoun()` |
-| Jobs | `jobTitle()`, `jobArea()`, `jobDescriptor()`, `jobType()` |
-| Commerce | `product()`, `productName()`, `productAdjective()`, `productMaterial()`, `department()`, `price()` |
-| Finance | `bankAccount()`, `bankAccountName()`, `creditCardMask()`, `bic()`, `iban()`, `transactionType()`, `currencyCode()`, `currencyName()`, `currencySymbol()`, `bitcoinAddress()` |
-| Database metadata | `databaseColumn()`, `databaseType()`, `databaseCollation()`, `databaseEngine()` |
-| Files | `fileName()`, `fileExtension()`, `fileType()`, `commonFileName()`, `commonFileExtension()`, `commonFileType()`, `filePath()`, `directoryPath()`, `mimeType()` |
-| Images | `avatarUrl()`, `imageUrl()`, `imageDataUri()` |
-| Utilities | `seed(value)`, `pick(values)` |
+| Jobs              | `jobTitle()`, `jobArea()`, `jobDescriptor()`, `jobType()`                                                                                                                    |
+| Commerce          | `product()`, `productName()`, `productAdjective()`, `productMaterial()`, `department()`, `price()`                                                                           |
+| Finance           | `bankAccount()`, `bankAccountName()`, `creditCardMask()`, `bic()`, `iban()`, `transactionType()`, `currencyCode()`, `currencyName()`, `currencySymbol()`, `bitcoinAddress()` |
+| Database metadata | `databaseColumn()`, `databaseType()`, `databaseCollation()`, `databaseEngine()`                                                                                              |
+| Files             | `fileName()`, `fileExtension()`, `fileType()`, `commonFileName()`, `commonFileExtension()`, `commonFileType()`, `filePath()`, `directoryPath()`, `mimeType()`                |
+| Images            | `avatarUrl()`, `imageUrl()`, `imageDataUri()`                                                                                                                                |
+| Utilities         | `seed(value)`, `pick(values)`                                                                                                                                                |
 
 `number`, `float`, `latitude`, `longitude` and `timestamp` return numbers.
 `boolean` returns a boolean, `pick` returns a copied JSON value, and `seed`
@@ -562,16 +561,16 @@ generates a street address, and `locale` generates a two-letter language code.
 time. `hexColor` is lowercase RGB hex. Images use current Faker URL providers
 or SVG data URIs; generation performs no network or filesystem operations.
 
-| Methods | Options and defaults |
-| --- | --- |
-| `number` | `{ min, max }`; inclusive safe integers, default `0..1000` |
-| `float` | `{ min, max, fractionDigits }`; default `0..1`, max exclusive unless precision is supplied, following Faker |
-| `id`, `alphaNumeric`, `nanoId`, `password`, `bankAccount` | `{ length }`; defaults `12`, `1`, `21`, `15`, `8` respectively |
-| `words`, `loremWords`, `loremSentence`, `loremSentences`, `loremParagraph`, `loremParagraphs`, `loremSlug`, `loremLines` | `{ count }`; corresponding words, sentences, paragraphs or lines; unspecified counts follow Faker 10.6.0 |
-| `datePast`, `dateFuture` | `{ years, refDate }`; default one year, reference defaults to invocation start |
-| `dateRecent` | `{ days, refDate }`; default one day, reference defaults to invocation start |
-| `price` | `{ min, max, fractionDigits }`; default `0..1000`, two decimal places |
-| `imageUrl`, `imageDataUri` | `{ width, height }`; default `640 × 480` |
+| Methods                                                                                                                  | Options and defaults                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `number`                                                                                                                 | `{ min, max }`; inclusive safe integers, default `0..1000`                                                  |
+| `float`                                                                                                                  | `{ min, max, fractionDigits }`; default `0..1`, max exclusive unless precision is supplied, following Faker |
+| `id`, `alphaNumeric`, `nanoId`, `password`, `bankAccount`                                                                | `{ length }`; defaults `12`, `1`, `21`, `15`, `8` respectively                                              |
+| `words`, `loremWords`, `loremSentence`, `loremSentences`, `loremParagraph`, `loremParagraphs`, `loremSlug`, `loremLines` | `{ count }`; corresponding words, sentences, paragraphs or lines; unspecified counts follow Faker 10.6.0    |
+| `datePast`, `dateFuture`                                                                                                 | `{ years, refDate }`; default one year, reference defaults to invocation start                              |
+| `dateRecent`                                                                                                             | `{ days, refDate }`; default one day, reference defaults to invocation start                                |
+| `price`                                                                                                                  | `{ min, max, fractionDigits }`; default `0..1000`, two decimal places                                       |
+| `imageUrl`, `imageDataUri`                                                                                               | `{ width, height }`; default `640 × 480`                                                                    |
 
 Other methods accept no options. Lengths and image dimensions must be integers
 `1..4096`; counts `1..100`; fraction digits `0..15`; years `1..100`; days
@@ -589,18 +588,21 @@ Seeded results are reproducible within the pinned Faker version. Relative dates
 also need an explicit `refDate`; current timestamps remain clock-based.
 
 ```js
-noodle.random.seed(42);
+noodle.random.seed(42)
 noodle.run.set("testUser", {
   id: noodle.random.uuid(),
   name: noodle.random.name(),
   email: noodle.random.exampleEmail(),
   age: noodle.random.number({ min: 18, max: 80 }),
   status: noodle.random.pick(["pending", "active"]),
-});
-noodle.run.set("createdAt", noodle.random.dateRecent({
-  days: 7,
-  refDate: "2026-01-01T00:00:00Z",
-}));
+})
+noodle.run.set(
+  "createdAt",
+  noodle.random.dateRecent({
+    days: 7,
+    refDate: "2026-01-01T00:00:00Z",
+  }),
+)
 ```
 
 IDs and passwords are seeded alphanumeric test data, without cryptographic
@@ -612,23 +614,23 @@ methods and bounded JSON results. Body placeholders reuse the same methods; loca
 The sandbox uses a fresh QuickJS runtime and context for each script with these
 fixed limits:
 
-| Limit | Value |
-| --- | ---: |
-| VM execution across resumptions | 500 ms |
-| Wall time including child calls | 30 seconds, bounded by ancestor deadline |
-| Script-initiated calls per top-level request | 10 |
-| Child nesting levels | 4 |
-| Outstanding calls per script | 1 |
-| QuickJS runtime memory | 32 MiB |
-| QuickJS stack | 512 KiB |
-| UTF-8 source | 256 KiB |
-| Console entries | 100 |
-| Combined console text | 64 KiB |
-| Random bytes per call | 4 KiB |
-| One bridged value | 256 KiB |
-| Response text, UTF-8 | 5 MiB |
-| Bridged JSON depth | 32 |
-| Console serialization depth | 4 |
+| Limit                                        |                                    Value |
+| -------------------------------------------- | ---------------------------------------: |
+| VM execution across resumptions              |                                   500 ms |
+| Wall time including child calls              | 30 seconds, bounded by ancestor deadline |
+| Script-initiated calls per top-level request |                                       10 |
+| Child nesting levels                         |                                        4 |
+| Outstanding calls per script                 |                                        1 |
+| QuickJS runtime memory                       |                                   32 MiB |
+| QuickJS stack                                |                                  512 KiB |
+| UTF-8 source                                 |                                  256 KiB |
+| Console entries                              |                                      100 |
+| Combined console text                        |                                   64 KiB |
+| Random bytes per call                        |                                    4 KiB |
+| One bridged value                            |                                  256 KiB |
+| Response text, UTF-8                         |                                    5 MiB |
+| Bridged JSON depth                           |                                       32 |
+| Console serialization depth                  |                                        4 |
 
 The shared WASM memory is fixed at 64 MiB. Bun, process, filesystem, shell,
 raw network, timer, worker, module-loader, and other host APIs are absent.
@@ -810,12 +812,14 @@ transport failures have no response views to evaluate.
 Two formats accepted for individual values:
 
 **Simple string** (enabled):
+
 ```yaml
 headers:
   Content-Type: application/json
 ```
 
 **Disabled entry** (key is present but not sent):
+
 ```yaml
 headers:
   Authorization: { value: "Bearer $token", enabled: false }
@@ -828,14 +832,16 @@ Params use the dedicated array format shown above.
 ### Form data
 
 Array of entries for `multipart` body type:
+
 ```yaml
 form_data:
   - name: fieldName
     value: fieldValue
   - name: fileField
-    value: '@/Documents/file.pdf'
+    value: "@/Documents/file.pdf"
     type: file
 ```
+
 Each entry: `name` (string, required), `value` (string, required), `enabled` (boolean, default true), `type` (`"text"` or `"file"`, default `"text"`).
 
 File entries and binary `file_path` support `@/relative/path` as a portable
@@ -851,24 +857,24 @@ directory paths and should be reviewed before sharing.
 
 ### Auth
 
-| Field | Bearer | Basic | NTLMv2 | API Key | AWS SigV4 |
-|-------|--------|-------|--------|---------|-----------|
-| `type` | `"bearer"` | `"basic"` | `"ntlm"` | `"api_key"` | `"aws_sigv4"` |
-| `token` | yes | n/a | n/a | n/a | n/a |
-| `user` | n/a | yes | n/a | n/a | n/a |
-| `pass` | n/a | yes | n/a | n/a | n/a |
-| `username` | n/a | n/a | yes | n/a | n/a |
-| `password` | n/a | n/a | yes | n/a | n/a |
-| `domain` | n/a | n/a | optional | n/a | n/a |
-| `workstation` | n/a | n/a | optional | n/a | n/a |
-| `key` | n/a | n/a | n/a | yes | n/a |
-| `value` | n/a | n/a | n/a | yes | n/a |
-| `placement` | n/a | n/a | n/a | `"header"` (default) or `"query"` | n/a |
-| `access_key` | n/a | n/a | n/a | n/a | yes |
-| `secret_key` | n/a | n/a | n/a | n/a | yes |
-| `region` | n/a | n/a | n/a | n/a | yes |
-| `service` | n/a | n/a | n/a | n/a | yes |
-| `session_token` | n/a | n/a | n/a | n/a | optional |
+| Field           | Bearer     | Basic     | NTLMv2   | API Key                           | AWS SigV4     |
+| --------------- | ---------- | --------- | -------- | --------------------------------- | ------------- |
+| `type`          | `"bearer"` | `"basic"` | `"ntlm"` | `"api_key"`                       | `"aws_sigv4"` |
+| `token`         | yes        | n/a       | n/a      | n/a                               | n/a           |
+| `user`          | n/a        | yes       | n/a      | n/a                               | n/a           |
+| `pass`          | n/a        | yes       | n/a      | n/a                               | n/a           |
+| `username`      | n/a        | n/a       | yes      | n/a                               | n/a           |
+| `password`      | n/a        | n/a       | yes      | n/a                               | n/a           |
+| `domain`        | n/a        | n/a       | optional | n/a                               | n/a           |
+| `workstation`   | n/a        | n/a       | optional | n/a                               | n/a           |
+| `key`           | n/a        | n/a       | n/a      | yes                               | n/a           |
+| `value`         | n/a        | n/a       | n/a      | yes                               | n/a           |
+| `placement`     | n/a        | n/a       | n/a      | `"header"` (default) or `"query"` | n/a           |
+| `access_key`    | n/a        | n/a       | n/a      | n/a                               | yes           |
+| `secret_key`    | n/a        | n/a       | n/a      | n/a                               | yes           |
+| `region`        | n/a        | n/a       | n/a      | n/a                               | yes           |
+| `service`       | n/a        | n/a       | n/a      | n/a                               | yes           |
+| `session_token` | n/a        | n/a       | n/a      | n/a                               | optional      |
 
 NTLM uses the connection-bound NTLMv2 challenge exchange. Proxy NTLM,
 NTLMv1, Kerberos/SPNEGO negotiation, signing, sealing, and channel binding are
@@ -964,16 +970,16 @@ auth:
     refresh: []
 ```
 
-| Field group | Rules |
-| ----------- | ----- |
-| Grant and endpoints | `grant_type` is `authorization_code`, `client_credentials`, `implicit`, or `password`. `discovery_url` defaults to an OIDC issuer; set `discovery_url_kind: document` to request that exact discovery-document URL. Explicit `authorization_url` and `access_token_url` values win; `refresh_token_url` is optional and otherwise uses the token endpoint. |
-| Resource owner | `username` and `password` apply only to the password grant. Keep the password secret. |
-| Browser flow | `redirect_uri` must be a loopback HTTP URL whose path is `/oauth/callback`. Authorization code defaults to `pkce: true` and `pkce_method: S256`; `plain` is supported only for compatibility. `implicit_response_type` is `token`, `id_token`, or `token id_token`. |
-| Token lifecycle | `auto_fetch_token` and `auto_refresh_token` default to `true`. `credentials_id` is an optional stable key for sharing stored token state across compatible requests. |
-| Client credentials | `credentials_placement` is `body` or `basic`. `client_authentication` is `client_secret` or `client_assertion`. |
-| Client assertion | Algorithms are HS, RS, PS, or ES with 256, 384, or 512 suffixes. The key may be `text` or `file`; file paths may be collection-relative or use `@/`. Issuer, subject, and audience are optional overrides. Lifetime must be a positive integer and defaults to 300 seconds. |
-| Resource token | `token_source` is `access_token` or `id_token`. `token_placement` is `header` or `query`; customize `token_header`, `token_prefix`, or `token_query_key` as needed. |
-| Additional parameters | `authorization` entries support query placement only. `token` and `refresh` entries support body, header, or query placement. Every entry has `name`, `value`, optional `enabled` (default `true`), and `placement`. |
+| Field group           | Rules                                                                                                                                                                                                                                                                                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Grant and endpoints   | `grant_type` is `authorization_code`, `client_credentials`, `implicit`, or `password`. `discovery_url` defaults to an OIDC issuer; set `discovery_url_kind: document` to request that exact discovery-document URL. Explicit `authorization_url` and `access_token_url` values win; `refresh_token_url` is optional and otherwise uses the token endpoint. |
+| Resource owner        | `username` and `password` apply only to the password grant. Keep the password secret.                                                                                                                                                                                                                                                                      |
+| Browser flow          | `redirect_uri` must be a loopback HTTP URL whose path is `/oauth/callback`. Authorization code defaults to `pkce: true` and `pkce_method: S256`; `plain` is supported only for compatibility. `implicit_response_type` is `token`, `id_token`, or `token id_token`.                                                                                        |
+| Token lifecycle       | `auto_fetch_token` and `auto_refresh_token` default to `true`. `credentials_id` is an optional stable key for sharing stored token state across compatible requests.                                                                                                                                                                                       |
+| Client credentials    | `credentials_placement` is `body` or `basic`. `client_authentication` is `client_secret` or `client_assertion`.                                                                                                                                                                                                                                            |
+| Client assertion      | Algorithms are HS, RS, PS, or ES with 256, 384, or 512 suffixes. The key may be `text` or `file`; file paths may be collection-relative or use `@/`. Issuer, subject, and audience are optional overrides. Lifetime must be a positive integer and defaults to 300 seconds.                                                                                |
+| Resource token        | `token_source` is `access_token` or `id_token`. `token_placement` is `header` or `query`; customize `token_header`, `token_prefix`, or `token_query_key` as needed.                                                                                                                                                                                        |
+| Additional parameters | `authorization` entries support query placement only. `token` and `refresh` entries support body, header, or query placement. Every entry has `name`, `value`, optional `enabled` (default `true`), and `placement`.                                                                                                                                       |
 
 OAuth discovery and resolved endpoints require HTTPS except for loopback hosts. The TUI may open the
 system browser for authorization code and implicit grants. Automation never
@@ -985,9 +991,10 @@ they are never serialized to YAML.
 ### Binary body
 
 When `body_type: binary`, set `file_path` to the file to upload:
+
 ```yaml
 body_type: binary
-file_path: '@/Documents/photo.png'
+file_path: "@/Documents/photo.png"
 ```
 
 ### XML body
@@ -1047,10 +1054,12 @@ inherited tag. A root-level `folder.yml` is ignored, including its tags.
 ### Header inheritance
 
 Folder headers merge additively. If a request defines `Content-Type: application/json` and the folder defines `X-API-Key: $KEY`, the effective headers for the request are:
+
 ```
 Content-Type: application/json
 X-API-Key: $KEY
 ```
+
 If both define the same key, the request's value wins. Folder value is NOT applied.
 
 ### Auth inheritance
@@ -1118,7 +1127,7 @@ api_key=
 - `_color=<name>`: sidebar badge color. Valid: `primary`, `secondary`, `accent`, `error`, `warning`, `success`, `info`, `text`, `textMuted`, `background`, `backgroundPanel`, `backgroundElement`, `border`, `borderActive`, `borderSubtle`.
 - `KEY=value`: active public variable
 - `# KEY=value`: commented out = disabled variable. Noodle skips these.
-- `# @secret KEY` followed immediately by a blank `KEY=`: enabled secure value. The value resolves from `process.env.KEY` first, then the OS credential vault.
+- `# @secret KEY` followed immediately by a blank `KEY=`: enabled secure value. The value resolves from `process.env.KEY` first, then the OS credential vault. The declaration may have no stored value: the editor warns that `$KEY` must come from the process, and a request referencing a still-missing key fails during substitution with an error naming `KEY`. Saving a blank secret never writes a new vault value; clearing an existing secret deletes its previous vault value.
 - `# @secret KEY` followed by `# KEY=`: disabled secure declaration. Secret placeholders must stay blank.
 - Public, disabled, and secret keys must match `^\w+$`; `_color` is reserved.
 - Values preserve everything after the first `=` exactly, including trailing spaces.
@@ -1144,6 +1153,7 @@ With CSV/JSON data, the sequence runs once per row. Setup, main requests, and te
 ## Collection settings (`settings.yml`)
 
 Single file at collection root:
+
 ```yaml
 schema_version: 2
 collection_id: 123e4567-e89b-42d3-a456-426614174000
@@ -1238,21 +1248,22 @@ Response history for each request. Stored in `<collection>/.timeline/`, one file
 
 Each entry has:
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `timestamp` | number | Unix timestamp in ms when the request was sent |
-| `envName` | string | Name of the active environment when sent |
-| `request` | object | Snapshot of the request at send time (id, name, method, url, headers, params, auth, body if present) |
-| `id` | string | Unique entry ID, used to name large-body sidecars |
-| `response` | object | Optional binary metadata `bodyKind: "binary"`, normalized `contentType`, and sanitized `filename` (binary responses have no `body`/`bodyRef`); response data: `status` (number), `statusText` (string), `headers` (map), `body` (string when inline), `bodyRef` (object when sidecar-backed), `timeMs` (number), `size` (number), optional `timings` and `transfer` (see the [collection report contract](workflows/automation.md#collection-report-files); absent in older entries), `sentCookies` (final request-leg name/value pairs), and `cookies` (final response `Set-Cookie` entries) |
-| `error` | object | Present instead of `response` if the request failed: `{ message: string }` |
-| `assertions` | object | Optional redacted manual-send assertion group: `{ evaluated: boolean, results: AssertionResult[] }` |
-| `scripts` | object | Optional bounded, redacted pre/post diagnostics, logs, persistence outcomes, inherited origins, and child-call summaries: `{ evaluated, results }`; source code and RunScope values are excluded |
-| `tests` | object | Optional bounded, redacted test results, logs, and block errors: `{ evaluated, results, logs, error?, errors? }`; source paths are retained without source code |
+| Field        | Type   | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------ | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `timestamp`  | number | Unix timestamp in ms when the request was sent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `envName`    | string | Name of the active environment when sent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `request`    | object | Snapshot of the request at send time (id, name, method, url, headers, params, auth, body if present)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `id`         | string | Unique entry ID, used to name large-body sidecars                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `response`   | object | Optional binary metadata `bodyKind: "binary"`, normalized `contentType`, and sanitized `filename` (binary responses have no `body`/`bodyRef`); response data: `status` (number), `statusText` (string), `headers` (map), `body` (string when inline), `bodyRef` (object when sidecar-backed), `timeMs` (number), `size` (number), optional `timings` and `transfer` (see the [collection report contract](workflows/automation.md#collection-report-files); absent in older entries), `sentCookies` (final request-leg name/value pairs), and `cookies` (final response `Set-Cookie` entries) |
+| `error`      | object | Present instead of `response` if the request failed: `{ message: string }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `assertions` | object | Optional redacted manual-send assertion group: `{ evaluated: boolean, results: AssertionResult[] }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `scripts`    | object | Optional bounded, redacted pre/post diagnostics, logs, persistence outcomes, inherited origins, and child-call summaries: `{ evaluated, results }`; source code and RunScope values are excluded                                                                                                                                                                                                                                                                                                                                                                                              |
+| `tests`      | object | Optional bounded, redacted test results, logs, and block errors: `{ evaluated, results, logs, error?, errors? }`; source paths are retained without source code                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 The request snapshot can likewise contain either `body` or `bodyRef`. A `bodyRef` has `{ file, encoding: "gzip", size }`; its file is relative to the request's `.yml.bodies/` directory. Declared environment, proxy, and TLS secrets; substituted and literal credentials; cookie credentials; known captured secrets; and assertion result metadata are recursively redacted from request and response history. Sensitive response headers such as `Set-Cookie` are field-masked, and redaction at save time also covers compressed request and response sidecars. Marking or updating a secret does not rewrite existing history. Unknown server data can remain visible, so timeline files are sensitive. Capture declarations, capture results, and RunScope values are never stored in timeline entries, and non-interactive run commands do not create timeline history. Agents should read timeline data but should not create, rename, or edit sidecars directly.
 
 **Useful queries agents can answer from timeline data:**
+
 - Average response time for a request: sum all `response.timeMs` / count
 - Success rate: count entries with `response.status` in 2xx range / total count
 - Recent errors: filter entries where `error` is present
@@ -1266,9 +1277,9 @@ top-level `await`. Network operations return Promises; await every call before
 the script finishes. Tests accept async callbacks and top-level await, but
 remain read-only and cannot call either network API.
 
-| Method | Behavior |
-| --- | --- |
-| `await noodle.runRequest(id)` | Runs an exact saved request ID in the current collection snapshot, including folder overrides, scripts, captures, assertions, and tests. Use `auth/login`, without `.yml`. Invalid, missing, cross-collection, and recursive IDs fail. |
+| Method                              | Behavior                                                                                                                                                                                                                                                                            |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `await noodle.runRequest(id)`       | Runs an exact saved request ID in the current collection snapshot, including folder overrides, scripts, captures, assertions, and tests. Use `auth/login`, without `.yml`. Invalid, missing, cross-collection, and recursive IDs fail.                                              |
 | `await noodle.sendRequest(options)` | Sends literal script values. Required `url`; optional `method` (default `GET`), string-valued `headers`, string `body`, and non-negative integer `timeout` in milliseconds. Use `JSON.stringify` and an explicit Content-Type for JSON. No additional variable substitution occurs. |
 
 Both return a frozen response with `status`, `statusText`, `timeMs`,
@@ -1326,7 +1337,6 @@ show child calls, including caught failures. A caught failure does not fail the
 parent. Manual history retains bounded, redacted summaries without child bodies,
 variable values, or separate child timeline entries.
 
-
 ## JSON Schema validation
 
 ```javascript
@@ -1336,8 +1346,8 @@ test("valid user", () => {
     required: ["id", "email"],
     properties: {
       id: { type: "integer" },
-      email: { type: "string", format: "email" }
-    }
+      email: { type: "string", format: "email" },
+    },
   })
 })
 ```
@@ -1352,7 +1362,6 @@ Validation never coerces types, applies defaults, or removes properties.
 `.not.toMatchSchema(schema)` passes only when valid schema validation fails.
 An invalid schema fails even under `.not`. Failure details show the first
 data path, failed keyword, and message, bounded and redacted like other tests.
-
 
 ## CSV and JSON iteration data
 
@@ -1376,7 +1385,10 @@ quoted commas and multiline fields; a UTF-8 BOM is accepted. JSON requires a
 non-empty array of objects and preserves JSON value types:
 
 ```json
-[{ "user_id": 1, "active": true }, { "user_id": 2, "active": false }]
+[
+  { "user_id": 1, "active": true },
+  { "user_id": 2, "active": false }
+]
 ```
 
 The entire file is validated before requests are sent. Empty files, invalid or

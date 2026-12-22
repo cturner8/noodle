@@ -11,6 +11,7 @@ Naming, structure, and behavioral conventions for noodle collections.
 - **Windows names**: Request, folder, collection, and environment names reject `< > : " / \ | ? *`, control characters, trailing dots/spaces, and reserved device names such as `CON`, `NUL`, `COM1`, or `LPT1`, including names with extensions.
 
 Good file names:
+
 ```
 users/get-users.yml          → ID: "users/get-users"
 users/create-user.yml        → ID: "users/create-user"
@@ -31,7 +32,7 @@ Avoid generic names like `get.yml` or `post.yml`; they are ambiguous when readin
 
 - Name env files after deployment stages: `development.env`, `staging.env`, `production.env`
 - Always include `_color` as first line. Use `success` for production, `warning` for staging, `info` for development.
-- Never commit real secrets to env files. Use `# @secret KEY` plus a blank `KEY=` placeholder, then store the value with `noodle secret set` or provide it through the process environment.
+- Never commit real secrets to env files. Use `# @secret KEY` plus a blank `KEY=` placeholder. It may remain declared-only for a same-named process environment value, or store a value with `noodle secret set`. A referenced declared-only secret without a process value fails with an error naming the key.
 - Keep all env files in sync. Every env should declare the same set of variable names with environment-specific values.
 - Comment out (`#`) variables that don't apply to a specific environment, don't delete them.
 
@@ -49,7 +50,7 @@ Avoid generic names like `get.yml` or `post.yml`; they are ambiguous when readin
 
 ## Body conventions
 
-- `body_type: json` for JSON APIs. Use `|`-` or `|-` for multi-line strings.
+- `body_type: json` for JSON APIs. Use `|`-`or`|-` for multi-line strings.
 - `body_type: xml` for XML and SOAP payloads. XML is sent unchanged; add an
   explicit Content-Type only when the API requires something other than
   `application/xml`.
@@ -60,15 +61,15 @@ Avoid generic names like `get.yml` or `post.yml`; they are ambiguous when readin
 
 ## Method usage
 
-| Operation | Method |
-|-----------|--------|
-| Read (list) | GET |
-| Read (single) | GET |
-| Create | POST |
-| Replace | PUT |
-| Update (partial) | PATCH |
-| Delete | DELETE |
-| Headers only | HEAD |
+| Operation         | Method  |
+| ----------------- | ------- |
+| Read (list)       | GET     |
+| Read (single)     | GET     |
+| Create            | POST    |
+| Replace           | PUT     |
+| Update (partial)  | PATCH   |
+| Delete            | DELETE  |
+| Headers only      | HEAD    |
 | Preflight/options | OPTIONS |
 
 ## File organization in collection root
