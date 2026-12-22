@@ -68,7 +68,7 @@ export function responseMetricRows({
   label: string
   value: string
 }[] {
-  const ms = (value: number) => `${Math.round(value)}ms`
+  const ms = formatPhase
   const rows: { label: string; value: string }[] = []
   if (timings) {
     rows.push({

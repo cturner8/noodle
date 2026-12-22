@@ -142,7 +142,7 @@ describe("request run response output", () => {
     })
     const human = await run("--headers")
     expect(human.stdout).toMatch(
-      /Transfer:\n {2}Time: TTFB \d+ms · Download \d+ms · Total \d+ms\n {2}Legs: 302 \d+ms → 200 \d+ms\n/,
+      /Transfer:\n {2}Time: TTFB <?\d+ms · Download <?\d+ms · Total <?\d+ms\n {2}Legs: 302 <?\d+ms → 200 <?\d+ms\n/,
     )
     expect(human.stdout).toContain(
       `  Size: Wire ${wireBytes}B · Decoded 5.9KB · gzip `,
