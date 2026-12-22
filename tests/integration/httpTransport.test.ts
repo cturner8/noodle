@@ -87,12 +87,18 @@ describe("HTTP transport", () => {
   it("keeps the header names the user wrote", async () => {
     const heads: string[] = []
     const raw = createServer((socket) => {
-      socket.once("data", (data) => {
-        heads.push(data.toString("latin1"))
+      // The head can arrive in several segments; answer once it is complete.
+      let head = ""
+      const onData = (data: Buffer) => {
+        head += data.toString("latin1")
+        if (!head.includes("\r\n\r\n")) return
+        socket.off("data", onData)
+        heads.push(head)
         socket.end(
           "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         )
-      })
+      }
+      socket.on("data", onData)
     })
     await new Promise<void>((resolve) =>
       raw.listen(0, "127.0.0.1", () => resolve()),
@@ -341,7 +347,10 @@ describe("HTTP transport", () => {
       expect(await (await pending).text()).toBe("done")
       await socketClosed
     } finally {
+      // Unblock the slow handler even when an earlier step failed.
+      release()
       for (const other of extra) other.stop(true)
+      slow.closeAllConnections()
       slow.close()
     }
   })
