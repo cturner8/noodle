@@ -40,6 +40,13 @@ export function environmentSecretValues(
   ].sort((a, b) => b.length - a.length)
 }
 
+// Headers drop whitespace around a value, so match the trimmed secret too.
+export function withTrimmed(secret: RedactionSecret): RedactionSecret[] {
+  if (typeof secret !== "string") return [secret]
+  const trimmed = secret.trim()
+  return trimmed === secret ? [secret] : [secret, trimmed]
+}
+
 export function redactKnownSecrets(
   input: string,
   values: readonly RedactionSecret[],
@@ -47,7 +54,7 @@ export function redactKnownSecrets(
   let output = input
   const secrets = [
     ...new Map(
-      values.flatMap((secret) => {
+      values.flatMap(withTrimmed).flatMap((secret) => {
         const value = typeof secret === "string" ? secret : secret.value
         return value
           ? [

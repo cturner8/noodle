@@ -54,6 +54,7 @@ import {
   isSensitiveHeader,
   REDACTED,
   sensitiveHeaderValues,
+  withTrimmed,
   type RedactionSecret,
 } from "../secrets/redact"
 
@@ -1196,7 +1197,7 @@ function containsKnownSensitiveValue(
   input: string,
   knownSensitiveValues: readonly RedactionSecret[],
 ): boolean {
-  return knownSensitiveValues.some((secret) => {
+  return knownSensitiveValues.flatMap(withTrimmed).some((secret) => {
     const value = typeof secret === "string" ? secret : secret.value
     if (!value) return false
     const wordLikeValue = SENSITIVE_VALUE_CHAR.test(value)

@@ -18,6 +18,7 @@ All notable changes to Noodle are documented in this file.
 
 ### 🐞 Fixes
 
+- A secret with spaces or a line break around it is now removed from headers when a redirect leads to another origin, and hidden wherever its trimmed value appears.
 - A response with an unknown `Content-Encoding` keeps its raw bytes, and the Network tab says so. NTLM requests used to fail in this case.
 - NTLM responses keep their original `Content-Encoding` and `Content-Length` headers.
 - A gzip response followed by extra non-zero bytes now fails with a decoding error. Zero padding is still accepted.

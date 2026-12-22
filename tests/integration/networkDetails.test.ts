@@ -184,6 +184,44 @@ describe("network details", () => {
     expect(entry.response?.sentHeaders).toEqual(expected)
   })
 
+  it("hides and withholds secrets that have whitespace around them", async () => {
+    const received: Headers[] = []
+    const target = serve((req) => {
+      received.push(req.headers)
+      return new Response("ok")
+    })
+    const port = serve((req) => {
+      received.push(req.headers)
+      return new Response(null, {
+        status: 302,
+        headers: { location: `http://127.0.0.1:${target}/` },
+      })
+    })
+    const environment = {
+      name: "test",
+      vars: { SECRET: "padded-secret " },
+      secretVars: { SECRET: "keychain" as const },
+    }
+    const run = (over: Partial<Request>) =>
+      executeRequestLifecycle({
+        request: request(`http://127.0.0.1:${port}/`, {
+          headers: { "X-Auth": { value: "$SECRET", enabled: true } },
+          ...over,
+        }),
+        runScope: new RunScope(),
+        environment,
+      })
+    const direct = await run({ followRedirects: false })
+    if (direct.status !== "done") throw new Error(direct.status)
+    expect(received[0]?.get("x-auth")).toBe("padded-secret")
+    expect(direct.response.sentHeaders?.["X-Auth"]).toBe("[REDACTED]")
+
+    await run({})
+    // The other origin never receives it.
+    expect(received).toHaveLength(3)
+    expect(received[2]?.has("x-auth")).toBe(false)
+  })
+
   it("hides the host and address when a secret holds the URL", async () => {
     const port = serve(() => new Response("ok"))
     const run = async (base: string) =>
