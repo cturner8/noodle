@@ -9,7 +9,7 @@ const requestedTag = process.argv.includes("--tag")
   ? process.argv[process.argv.indexOf("--tag") + 1]
   : undefined
 
-function run(check: Check): number {
+function run(check: Check): number | null {
   console.log(`\n▶ ${check.label}`)
   const result = Bun.spawnSync(check.command, {
     cwd: check.cwd ?? root,

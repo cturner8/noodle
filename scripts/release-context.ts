@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs"
 import { resolve } from "node:path"
 
-type CommandResult = { exitCode: number; stdout: string; stderr: string }
+type CommandResult = { exitCode: number | null; stdout: string; stderr: string }
 
 const root = resolve(import.meta.dir, "..")
 

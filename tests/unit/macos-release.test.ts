@@ -84,7 +84,7 @@ describe("release platforms", () => {
     for (const command of [compile, pkg.scripts["build:bin"]])
       expect(command).toContain(`--define 'process.env.OPENTUI_LIBC="glibc"'`)
   })
-  it("uses Bun 1.4.5 for every platform and workflow", () => {
+  it("uses Bun 1.5.0 for every platform and workflow", () => {
     for (const target of [
       "darwin-arm64",
       "darwin-x64",
@@ -92,12 +92,12 @@ describe("release platforms", () => {
       "linux-x64",
       "win32-x64",
     ])
-      expect(bunVersion(target)).toBe("1.4.5")
+      expect(bunVersion(target)).toBe("1.5.0")
     for (const config of [ci, workflow]) {
       for (const job of Object.values(config.jobs)) {
         for (const step of job.steps ?? []) {
           if (!step.uses?.startsWith("oven-sh/setup-bun@")) continue
-          expect(step.with?.["bun-version"]).toBe("1.4.5")
+          expect(step.with?.["bun-version"]).toBe("1.5.0")
         }
       }
     }

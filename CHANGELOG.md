@@ -32,7 +32,7 @@ Noodle 1.1.2 shows where a request spends its time. The Network tab draws DNS, c
 - Timeline rows shorten URLs with wide characters, such as Chinese or emoji, to the space they really take.
 - Update the transitive `semver` dependency to a patched version.
 - Update `tough-cookie` to 6.1.1. The `__Host-` and `__Secure-` cookie prefix rules now apply in any letter case, and loading a very large cookie jar no longer crashes.
-- Build release binaries with Bun 1.4.5, which includes security fixes for HTTP, TLS, DNS, and Zstandard. Custom root certificates are checked more strictly, so some legacy ones may be rejected.
+- Build release binaries with Bun 1.5.0, which includes security fixes for HTTP, TLS, DNS, and Zstandard. Downloads are about 50 MB larger because Bun itself grew. Custom root certificates are checked more strictly, so some legacy ones may be rejected.
 - Update `js-yaml` to 5.6.1. Saving a request now quotes text that other YAML tools could read as a date, such as `2026-13-45`.
 - Update `jose` to 6.3.1.
 

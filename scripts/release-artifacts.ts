@@ -47,7 +47,7 @@ const artifactNames: string[] = releaseTargets.map(
 )
 // Keep in sync with bun-version in .github/workflows/ci.yml and release.yml.
 export function bunVersion(_target: string): string {
-  return "1.4.5"
+  return "1.5.0"
 }
 
 function regularFile(path: string): Buffer {
