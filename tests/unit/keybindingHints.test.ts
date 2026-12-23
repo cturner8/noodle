@@ -93,17 +93,17 @@ describe("getKeybindingHints footer", () => {
       },
     })
     expect(getKeybindingHints(context).footer).toEqual([
-      seg("alt+s", "save file", "response.save-file"),
-      seg("alt+b", "copy base64", "response.copy-body"),
-      seg("alt+d", "copy info", "response.copy-metadata"),
+      seg("alt+s", "save", "response.save-file"),
+      seg("alt+b", "base64", "response.copy-body"),
+      seg("alt+d", "info", "response.copy-metadata"),
       seg("f2", "expand", "request.expand-toggle"),
     ])
     context.responseFileSaved = true
     expect(getKeybindingHints(context).footer).toEqual([
-      seg("alt+s", "save file", "response.save-file"),
-      seg("alt+o", "open file", "response.open-file"),
-      seg("alt+b", "copy base64", "response.copy-body"),
-      seg("alt+d", "copy info", "response.copy-metadata"),
+      seg("alt+s", "save", "response.save-file"),
+      seg("alt+o", "open", "response.open-file"),
+      seg("alt+b", "base64", "response.copy-body"),
+      seg("alt+d", "info", "response.copy-metadata"),
       seg("f2", "expand", "request.expand-toggle"),
     ])
     // A body that cannot be copied as base64 drops that hint.

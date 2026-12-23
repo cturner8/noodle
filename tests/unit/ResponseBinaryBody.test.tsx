@@ -1,5 +1,5 @@
 import { describe, expect, it, mock, spyOn } from "bun:test"
-import { OptimizedBuffer, RGBA, type BoxRenderable } from "@opentui/core"
+import { OptimizedBuffer, type BoxRenderable } from "@opentui/core"
 import { act, useState, type ComponentProps } from "react"
 import { extend } from "@opentui/react"
 import { KeymapProvider } from "@opentui/keymap/react"
@@ -11,8 +11,8 @@ import { useRequestDraft } from "../../src/hooks/useRequestDraft"
 import { useEditBrowse } from "../../src/hooks/useEditBrowse"
 import { ResponseImageRenderable } from "../../src/ui/ResponseBinaryBody"
 import { ResponseFileContext } from "../../src/ui/responseFileContext"
-import { contrastOnSecondary, THEMES, ThemeProvider } from "../../src/ui/theme"
-import { bindingDefaults, type Keybinds } from "../../src/ui/keybind"
+import { ThemeProvider } from "../../src/ui/theme"
+import { bindingDefaults } from "../../src/ui/keybind"
 import { TimelineDetailOverlay } from "../../src/ui/overlays/TimelineDetailOverlay"
 import type { Request, Response } from "../../src/schema"
 import type { ResponseQueryController } from "../../src/ui/responseQuery"
@@ -95,23 +95,19 @@ async function mount(
   let select!: (tab: "body" | "headers") => void
   let saved!: (path: string) => void
   let split!: (ratio: number) => void
-  let bindings!: (keybinds: Keybinds) => void
   let currentRatio = 0.5
-  const save = mock(() => true)
-  const open = mock(() => true)
   function Harness() {
     const [value, setValue] = useState(initial)
     const [tab, setTab] = useState<"body" | "headers">("body")
     const [savedPath, setSavedPath] = useState<string>()
     const [splitRatio, setSplitRatio] = useState(0.5)
-    const [keybinds, setKeybinds] = useState(bindingDefaults)
+    const [keybinds] = useState(bindingDefaults)
     const draft = useRequestDraft(request)
     const eb = useEditBrowse(draft.draft, draft)
     replace = setValue
     select = setTab
     saved = setSavedPath
     split = setSplitRatio
-    bindings = setKeybinds
     currentRatio = splitRatio
     return (
       <KeymapProvider
@@ -122,7 +118,9 @@ async function mount(
         }
       >
         <ThemeProvider activeIndex={0} previewIndex={null}>
-          <ResponseFileContext.Provider value={{ save, open, savedPath }}>
+          <ResponseFileContext.Provider
+            value={{ save: () => true, open: () => true, savedPath }}
+          >
             {workspaceLayout ? (
               <box width="100%" height="100%" flexDirection="column">
                 <text>Header</text>
@@ -211,10 +209,7 @@ async function mount(
     select,
     saved,
     split,
-    bindings,
     splitRatio: () => currentRatio,
-    save,
-    open,
     render,
     image,
     host: raw.host,
@@ -222,82 +217,21 @@ async function mount(
   }
 }
 describe("binary response views", () => {
-  it("separates file buttons and matches modal label and hover colors", async () => {
+  it("shows the saved path below the body only after saving, without file buttons", async () => {
     const setup = await mount(response(gif))
-    const theme = THEMES[0]!
-    const label = (value: string) =>
-      setup
-        .captureSpans()
-        .lines.flatMap((line) => line.spans)
-        .find((span) => span.text.includes(value))!
-    expect(label("Save file").fg.equals(RGBA.fromHex(theme.textMuted))).toBe(
-      true,
-    )
-    expect(
-      label("Open in default app").fg.equals(RGBA.fromHex(theme.border)),
-    ).toBe(true)
-    let rows = setup.captureCharFrame().split("\n")
-    let actionRow = rows.findIndex((row) => row.includes("Save file"))
-    expect(rows[actionRow]).toContain(
-      "^alt+s Save file   ^alt+o Open in default app",
-    )
-    await act(async () => {
-      await setup.mockMouse.click(
-        rows[actionRow]!.indexOf("Open in default app"),
-        actionRow,
-      )
-    })
-    expect(setup.open).not.toHaveBeenCalled()
+    expect(setup.captureCharFrame()).not.toContain("/tmp/File.gif")
     await act(() => setup.saved("/tmp/File.gif"))
     await setup.render()
-    expect(
-      label("Open in default app").fg.equals(RGBA.fromHex(theme.textMuted)),
-    ).toBe(true)
-    rows = setup.captureCharFrame().split("\n")
-    actionRow = rows.findIndex((row) => row.includes("Save file"))
-    await act(async () => {
-      await setup.mockMouse.moveTo(0, 0)
-      await setup.mockMouse.moveTo(
-        rows[actionRow]!.indexOf("Open in default app"),
-        actionRow,
-      )
-    })
+    const text = setup.captureCharFrame()
+    expect(text).toContain("/tmp/File.gif")
+    // The footer owns these actions.
+    for (const label of ["Save file", "Open in", "Copy base64", "Copy meta"])
+      expect(text).not.toContain(label)
+    await act(() => setup.select("headers"))
     await setup.render()
-    expect(
-      label("Open in default app").fg.equals(
-        RGBA.fromHex(contrastOnSecondary(theme)),
-      ),
-    ).toBe(true)
-    await act(async () => {
-      await setup.mockMouse.click(
-        rows[actionRow]!.indexOf("Open in default app"),
-        actionRow,
-      )
-    })
-    expect(setup.open).toHaveBeenCalledTimes(1)
+    expect(setup.captureCharFrame()).not.toContain("/tmp/File.gif")
   })
-  it("updates button shortcuts after changing the bindings", async () => {
-    const setup = await mount(response(gif), {
-      width: 100,
-      height: 24,
-      workspaceLayout: "stacked",
-    })
-    expect(setup.captureCharFrame()).toContain("^alt+s Save file")
-    expect(setup.captureCharFrame()).toContain("^alt+o Open in default app")
-    await act(() =>
-      setup.bindings({
-        ...bindingDefaults(),
-        response_save_file: "alt+s",
-        response_open_file: "alt+o",
-      }),
-    )
-    await setup.render()
-    expect(setup.captureCharFrame()).toContain("alt+s Save file")
-    expect(setup.captureCharFrame()).toContain("alt+o Open in default app")
-    expect(setup.captureCharFrame()).not.toContain("^alt+s")
-    expect(setup.captureCharFrame()).not.toContain("^alt+o")
-  })
-  it("keeps Save inside the pane after scheduled shrink and grow frames", async () => {
+  it("keeps the saved path inside the pane after scheduled shrink and grow frames", async () => {
     const setup = await mount(null, {
       width: 100,
       height: 27,
@@ -305,6 +239,7 @@ describe("binary response views", () => {
     })
     await setup.render()
     await act(() => setup.replace(response(jpeg, "image/jpeg")))
+    await act(() => setup.saved("/tmp/File.jpg"))
     await setup.render()
     await act(async () => setup.flush())
     for (const height of [23, 31, 27]) {
@@ -324,13 +259,13 @@ describe("binary response views", () => {
         container.screenY + container.height,
       )
       const rows = setup.captureCharFrame().split("\n")
-      const saveRow = rows.findIndex((row) => row.includes("Save file"))
-      expect(saveRow).toBeGreaterThan(response.screenY)
-      expect(saveRow).toBeLessThan(response.screenY + response.height - 1)
+      const savedRow = rows.findIndex((row) => row.includes("/tmp/File.jpg"))
+      expect(savedRow).toBeGreaterThan(response.screenY)
+      expect(savedRow).toBeLessThan(response.screenY + response.height - 1)
     }
   })
   it.each(["stacked", "side-by-side"] as const)(
-    "shows clickable Save file before resizing the actual %s workspace",
+    "keeps the saved path below the preview in the actual %s workspace",
     async (workspaceLayout) => {
       const setup = await mount(null, {
         width: 100,
@@ -340,41 +275,22 @@ describe("binary response views", () => {
       await setup.render()
       await act(() => setup.replace(response(jpeg, "image/jpeg")))
       await setup.render()
-      const rows = setup.captureCharFrame().split("\n")
-      const saveRow = rows.findIndex((row) => row.includes("Save file"))
-      expect(saveRow).toBeGreaterThanOrEqual(0)
-      expect(rows.join("\n").split("Save file")).toHaveLength(2)
       const slot = setup.renderer.root.findDescendantById(
         "response-pane-slot",
       ) as BoxRenderable
-      expect(saveRow).toBeGreaterThan(slot.screenY)
-      expect(saveRow).toBeLessThan(slot.screenY + slot.height - 1)
-      const openRow = rows.findIndex((row) =>
-        row.includes("Open in default app"),
-      )
-      expect(openRow).toBeGreaterThan(slot.screenY)
-      expect(openRow).toBeLessThan(slot.screenY + slot.height - 1)
-      expect(rows[openRow]).toContain("^alt+o Open in default app")
-      if (workspaceLayout === "side-by-side")
-        expect(openRow).toBeGreaterThan(saveRow)
       const preview = setup.image()!
-      expect(preview.screenY + preview.height).toBeLessThanOrEqual(saveRow)
-      await act(async () => {
-        await setup.mockMouse.click(
-          rows[saveRow]!.indexOf("Save file"),
-          saveRow,
-        )
-      })
-      expect(setup.save).toHaveBeenCalledTimes(1)
+      const expectSavedRow = () => {
+        const savedRow = setup
+          .captureCharFrame()
+          .split("\n")
+          .findIndex((row) => row.includes("/tmp/Modelos imágenes.jpg"))
+        expect(savedRow).toBeGreaterThan(slot.screenY)
+        expect(savedRow).toBeLessThan(slot.screenY + slot.height - 1)
+        expect(preview.screenY + preview.height).toBeLessThanOrEqual(savedRow)
+      }
       await act(() => setup.saved("/tmp/Modelos imágenes.jpg"))
       await setup.render()
-      expect(setup.captureCharFrame()).toContain("Save file")
-      expect(setup.captureCharFrame()).toContain("/tmp/Modelos imágenes.jpg")
-      const savedRow = setup
-        .captureCharFrame()
-        .split("\n")
-        .findIndex((row) => row.includes("/tmp/Modelos imágenes.jpg"))
-      expect(savedRow).toBeLessThan(slot.screenY + slot.height - 1)
+      expectSavedRow()
       await act(() => setup.split(0.4))
       await setup.render()
       const handle = setup.renderer.root.findDescendantById(
@@ -388,48 +304,32 @@ describe("binary response views", () => {
       })
       await setup.render()
       expect(setup.splitRatio()).toBe(0.5)
-      const resetRows = setup.captureCharFrame().split("\n")
-      const resetSaveRow = resetRows.findIndex((row) =>
-        row.includes("Save file"),
-      )
-      expect(resetSaveRow).toBeGreaterThan(slot.screenY)
-      expect(resetSaveRow).toBeLessThan(slot.screenY + slot.height - 1)
-      expect(preview.screenY + preview.height).toBeLessThanOrEqual(resetSaveRow)
-      expect(resetRows.join("\n")).toContain("/tmp/Modelos imágenes.jpg")
-      await act(async () => {
-        await setup.mockMouse.click(
-          resetRows[resetSaveRow]!.indexOf("Save file"),
-          resetSaveRow,
-        )
-      })
-      expect(setup.save).toHaveBeenCalledTimes(2)
+      expectSavedRow()
     },
   )
-  it("keeps image placements off Save file when a response arrives before resizing", async () => {
+  it("keeps image placements off the saved path when a response arrives before resizing", async () => {
     const setup = await mount(null, { width: 40, height: 6 })
     const draw = spyOn(OptimizedBuffer.prototype, "drawImage")
     try {
+      await act(() => setup.saved("/tmp/File.png"))
       await act(() => setup.replace(response(png, "image/png")))
       await setup.render()
-      const rows = setup.captureCharFrame().split("\n")
-      const saveRow = rows.findIndex((row) => row.includes("Save file"))
-      expect(saveRow).toBeGreaterThanOrEqual(0)
-      expect(saveRow).toBeLessThan(setup.renderer.height - 1)
-      for (const [, , y, , height] of draw.mock.calls) {
-        expect(y + height).toBeLessThanOrEqual(saveRow)
+      const expectPathClear = () => {
+        const savedRow = setup
+          .captureCharFrame()
+          .split("\n")
+          .findIndex((row) => row.includes("/tmp/File.png"))
+        expect(savedRow).toBeGreaterThanOrEqual(0)
+        expect(savedRow).toBeLessThan(setup.renderer.height - 1)
+        for (const [, , y, , height] of draw.mock.calls)
+          expect(y + height).toBeLessThanOrEqual(savedRow)
       }
-      await act(async () => {
-        await setup.mockMouse.click(
-          rows[saveRow]!.indexOf("Save file"),
-          saveRow,
-        )
-      })
-      expect(setup.save).toHaveBeenCalledTimes(1)
+      expectPathClear()
       draw.mockClear()
       await act(() => setup.renderer.resize(40, 12))
       await setup.render()
       expect(draw).toHaveBeenCalled()
-      expect(setup.captureCharFrame()).toContain("Save file")
+      expectPathClear()
     } finally {
       draw.mockRestore()
     }
@@ -456,25 +356,26 @@ describe("binary response views", () => {
       expect(setup.image()?.image?.height).toBe(1)
       expect(setup.image()?.fit).toBe("fit")
       expect(setup.image()?.protocol).toBe("auto")
-      expect(setup.captureCharFrame()).toContain("Save file")
     },
   )
-  it("removes file actions from legacy text responses without original bytes", async () => {
+  it("keeps the saved path off legacy text responses without original bytes", async () => {
     const setup = await mount({
       ...response(new Uint8Array()),
       body: "Legacy text",
       bodyKind: undefined,
       bodyBytes: undefined,
     })
+    await act(() => setup.saved("/tmp/File.txt"))
+    await setup.render()
     expect(setup.captureCharFrame()).toContain("Legacy text")
-    expect(setup.captureCharFrame()).not.toContain("Save file")
+    expect(setup.captureCharFrame()).not.toContain("/tmp/File.txt")
   })
   it.each([
     ["text/plain", "Normal response", "text"],
     ["application/json", '{"message":"Normal response"}', "text"],
     ["application/json", '{"message":"Normal response"}', undefined],
   ] as const)(
-    "keeps file buttons off %s responses with retained bytes",
+    "keeps the saved path off %s responses with retained bytes",
     async (contentType, body, bodyKind) => {
       const value: Response = Object.defineProperty(
         {
@@ -489,9 +390,10 @@ describe("binary response views", () => {
         { value: new TextEncoder().encode(body) },
       )
       const setup = await mount(value)
+      await act(() => setup.saved("/tmp/File.txt"))
+      await setup.render()
       expect(setup.captureCharFrame()).toContain("Normal response")
-      expect(setup.captureCharFrame()).not.toContain("Save file")
-      expect(setup.captureCharFrame()).not.toContain("Open in default app")
+      expect(setup.captureCharFrame()).not.toContain("/tmp/File.txt")
     },
   )
   it("shows a useful file fallback and disables JSON queries and view toggles", async () => {
@@ -502,7 +404,6 @@ describe("binary response views", () => {
     expect(setup.captureCharFrame()).toContain(
       "Preview unavailable for this format.",
     )
-    expect(setup.captureCharFrame()).toContain("Save file")
     expect(setup.controller.current?.canOpen()).toBe(false)
     expect(setup.controller.current?.open()).toBe(false)
     expect(setup.controller.current?.canToggleView?.()).toBe(false)
@@ -544,7 +445,6 @@ describe("binary response views", () => {
       response(new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), "image/png"),
     )
     expect(malformed.captureCharFrame()).toContain("Preview unavailable:")
-    expect(malformed.captureCharFrame()).toContain("Save file")
     const oversized = gif.slice()
     oversized[6] = 255
     oversized[7] = 255

@@ -398,14 +398,14 @@ function getFooterHints(ctx: KeybindingHintsContext): HintSegment[] {
       return [
         {
           key: displayKey(kb.response_save_file),
-          word: "save file",
+          word: "save",
           command: "response.save-file",
         },
         ...(ctx.responseFileSaved
           ? [
               {
                 key: displayKey(kb.response_open_file),
-                word: "open file",
+                word: "open",
                 command: "response.open-file",
               },
             ]
@@ -415,13 +415,13 @@ function getFooterHints(ctx: KeybindingHintsContext): HintSegment[] {
           : [
               {
                 key: displayKey(kb.response_copy_body),
-                word: "copy base64",
+                word: "base64",
                 command: "response.copy-body",
               },
             ]),
         {
           key: displayKey(kb.response_copy_metadata),
-          word: "copy info",
+          word: "info",
           command: "response.copy-metadata",
         },
         {
