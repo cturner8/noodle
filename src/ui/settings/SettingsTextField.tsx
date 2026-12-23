@@ -73,7 +73,9 @@ export function SettingsTextField({
   const draftRef = useRef(draft)
   // A pending save can change `value` during an edit, so only a draft that
   // differs from where the edit began is a change.
-  const startRef = useRef(value)
+  const startRef = useRef<string | null>(value)
+  const rejectedRef = useRef(false)
+  const saveRef = useRef(0)
   const [commitError, setCommitError] = useState<string>()
   const editing = active && draft !== null
 
@@ -94,17 +96,25 @@ export function SettingsTextField({
     if (next === null) return true
     if (next !== startRef.current) {
       const result = onCommit(next)
+      rejectedRef.current = typeof result === "string"
       if (typeof result === "string" || result === false) {
         setCommitError(result || undefined)
         return false
       }
       if (result !== true) {
+        const save = ++saveRef.current
+        const failed = (message: string) => {
+          // A field reopened on the unsaved value must still be able to save it.
+          if (startRef.current === next) startRef.current = null
+          if (saveRef.current === save)
+            setCommitError((current) => current ?? message)
+        }
         void result.then(
-          (saved) => setCommitError(saved ? undefined : "Could not save"),
+          (saved) => {
+            if (!saved) failed("Could not save")
+          },
           (reason) =>
-            setCommitError(
-              reason instanceof Error ? reason.message : String(reason),
-            ),
+            failed(reason instanceof Error ? reason.message : String(reason)),
         )
       }
     }
@@ -122,8 +132,8 @@ export function SettingsTextField({
   editingChangeRef.current = onEditingChange
 
   useEffect(() => {
-    // An invalid draft is dropped on leave; its error stays on the row.
-    if (!active && !commitRef.current()) change(null)
+    // A rejected draft waits on the row, with its error, to be corrected.
+    if (!active && !commitRef.current() && !rejectedRef.current) change(null)
   }, [active])
   useEffect(() => () => void commitRef.current(), [])
 
@@ -176,7 +186,12 @@ export function SettingsTextField({
     cursorColor: theme.primary,
     placeholderColor: theme.textMuted,
   }
-  const display = secret ? (hasValue ? SETTINGS_SECRET_MASK : "") : value
+  const filled = draft === null ? hasValue : draft !== ""
+  const display = secret
+    ? filled
+      ? SETTINGS_SECRET_MASK
+      : ""
+    : (draft ?? value)
   const inputId = id && `${id}-input`
 
   return (

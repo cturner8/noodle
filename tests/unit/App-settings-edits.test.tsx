@@ -10,6 +10,7 @@ import * as inner from "../../src/ui/AppInner"
 import * as hooks from "../../src/hooks/useCollectionRunner"
 import * as config from "../../src/hooks/useConfig"
 import * as store from "../../src/filestore"
+import type { CollectionSettings } from "../../src/schema"
 import { RendererProvider } from "../../src/ui/RendererContext"
 import { bindingDefaults } from "../../src/ui/keybind"
 import { setSecretBackendForTests } from "../../src/secrets"
@@ -18,7 +19,25 @@ import { setupKeymap } from "./_helpers"
 
 const testRender = createTestRender()
 
-it("saves an open passphrase edit to its own collection when switching", async () => {
+interface Opened {
+  app: () => ComponentProps<typeof inner.AppInner>
+  runner: () => hooks.UseCollectionRunnerResult
+  render: Awaited<ReturnType<typeof testRender>>
+  keymap: ReturnType<typeof setupKeymap>["keymap"]
+  press: (key: string) => Promise<unknown>
+  close: () => Promise<void>
+  vault: Map<string, string>
+  updates: unknown[]
+  first: string
+  second: string
+  firstSettings: CollectionSettings
+  secondSettings: CollectionSettings
+}
+
+async function withApp(
+  run: (opened: Opened) => Promise<void>,
+  beforeSecretWrite: () => Promise<void> = async () => {},
+) {
   const root = await mkdtemp(join(tmpdir(), "noodle-settings-switch-"))
   const [first, second] = [join(root, "first"), join(root, "second")]
   const settings = (name: string) => ({
@@ -52,10 +71,12 @@ it("saves an open passphrase edit to its own collection when switching", async (
   setSecretBackendForTests({
     get: async ({ name }) => vault.get(name) ?? null,
     set: async ({ name, value }) => {
+      await beforeSecretWrite()
       vault.set(name, value)
     },
     delete: async ({ name }) => vault.delete(name),
   })
+  const updates: unknown[] = []
   const appInner = inner.AppInner
   const useRunner = hooks.useCollectionRunner
   let runner!: hooks.UseCollectionRunnerResult
@@ -67,8 +88,11 @@ it("saves an open passphrase edit to its own collection when switching", async (
         layout: "stacked",
         confirm_undo_all: false,
         collections: [first, second],
+        proxy: { mode: "custom", url: "http://proxy.test" },
       },
-      updateConfig: () => {},
+      updateConfig: (patch) => {
+        updates.push(patch)
+      },
     }),
     spyOn(inner, "AppInner").mockImplementation((props) => {
       app = props
@@ -106,35 +130,28 @@ it("saves an open passphrase edit to its own collection when switching", async (
         { width: 110, height: 40 },
       ),
     )
-    const loaded = (name: string) => () =>
-      runner.requests[0]?.name === `${name} request`
-    await waitForHookState(render, loaded("first"))
-    const press = (key: string) => act(async () => host.press(key))
-    await press("f4")
-    await press("right")
-    for (let index = 0; index < 4; index++) await press("down")
-    await press("tab")
-    for (let index = 0; index < 8; index++) await press("down")
-    await press("return")
+    const opened = render
     await waitForHookState(
-      render,
-      () => keymap.getData("app.text-input") === true,
+      opened,
+      () => runner.requests[0]?.name === "first request",
     )
-    await act(async () => render!.mockInput.typeText("hunter2"))
-    await act(async () => app.onCollectionChange(second))
-    await waitForHookState(render, () => app.activeCollectionDir === second)
-    await waitForHookState(render, loaded("second"))
-    await act(async () => render!.renderer.destroy())
-    render = undefined
-
-    const saved = await store.loadSettings(first)
-    const secretId = saved.tls?.clientCertificates?.[0]?.secretId
-    expect(saved.collectionId).toBe(firstSettings.collectionId)
-    expect(secretId).toBeString()
-    expect([...vault.keys()].filter((key) => key.includes(secretId!))).toEqual([
-      expect.stringContaining(firstSettings.collectionId),
-    ])
-    expect(await store.loadSettings(second)).toMatchObject(secondSettings)
+    await run({
+      app: () => app,
+      runner: () => runner,
+      render: opened,
+      keymap,
+      press: (key) => act(async () => host.press(key)),
+      close: async () => {
+        await act(async () => opened.renderer.destroy())
+        render = undefined
+      },
+      vault,
+      updates,
+      first,
+      second,
+      firstSettings,
+      secondSettings,
+    })
   } finally {
     if (render) await act(async () => render!.renderer.destroy())
     for (const spy of spies) spy.mockRestore()
@@ -142,4 +159,74 @@ it("saves an open passphrase edit to its own collection when switching", async (
     cleanup()
     await rm(root, { recursive: true, force: true })
   }
+}
+
+it("saves an open passphrase edit to its own collection when switching", () =>
+  withApp(
+    async ({
+      app,
+      runner,
+      render,
+      keymap,
+      press,
+      close,
+      vault,
+      first,
+      second,
+      firstSettings,
+      secondSettings,
+    }) => {
+      await press("f4")
+      await press("right")
+      for (let index = 0; index < 4; index++) await press("down")
+      await press("tab")
+      for (let index = 0; index < 8; index++) await press("down")
+      await press("return")
+      await waitForHookState(
+        render,
+        () => keymap.getData("app.text-input") === true,
+      )
+      await act(async () => render.mockInput.typeText("hunter2"))
+      await act(async () => app().onCollectionChange(second))
+      await waitForHookState(render, () => app().activeCollectionDir === second)
+      await waitForHookState(
+        render,
+        () => runner().requests[0]?.name === "second request",
+      )
+      await close()
+
+      const saved = await store.loadSettings(first)
+      const secretId = saved.tls?.clientCertificates?.[0]?.secretId
+      expect(saved.collectionId).toBe(firstSettings.collectionId)
+      expect(secretId).toBeString()
+      expect(
+        [...vault.keys()].filter((key) => key.includes(secretId!)),
+      ).toEqual([expect.stringContaining(firstSettings.collectionId!)])
+      expect(await store.loadSettings(second)).toMatchObject(secondSettings)
+    },
+  ))
+
+it("disables global proxy authentication after a slow credential save", async () => {
+  const unlocked = Promise.withResolvers<void>()
+  await withApp(
+    async ({ app, close, vault, updates }) => {
+      let saved!: Promise<boolean>
+      let disabled!: Promise<boolean>
+      await act(async () => {
+        saved = app().onAppProxyCredentialsChange!({
+          username: "alice",
+          password: "secret",
+        })
+        disabled = app().onProxyAuthDisable!("app")
+      })
+      await act(async () => {
+        unlocked.resolve()
+        await Promise.all([saved, disabled])
+      })
+      await close()
+      expect([...vault.keys()]).toEqual([])
+      expect(updates.at(-1)).toMatchObject({ proxy: { auth: undefined } })
+    },
+    () => unlocked.promise,
+  )
 })

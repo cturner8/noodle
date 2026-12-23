@@ -495,6 +495,19 @@ export function App({
     [settingsPersistence],
   )
 
+  // Settings forms can unmount with a save pending, so order is kept here.
+  const appSecretChainRef = useRef<Promise<void>>(Promise.resolve())
+  const applyAppSecretTransaction = useCallback(
+    (...args: Parameters<typeof applySettingsSecretTransaction>) => {
+      const save = appSecretChainRef.current.then(() =>
+        applySettingsSecretTransaction(...args),
+      )
+      appSecretChainRef.current = save.catch(() => {})
+      return save
+    },
+    [],
+  )
+
   const handleAppProxyCredentialsChange = useCallback(
     async (credentials: ProxyCredentials) => {
       if (config.proxy?.mode !== "custom" || !credentials.username) return false
@@ -503,7 +516,7 @@ export function App({
           ...config.proxy,
           auth: true,
         }
-        await applySettingsSecretTransaction(
+        await applyAppSecretTransaction(
           [
             {
               get: () => getAppSettingSecret("proxy:username"),
@@ -536,7 +549,7 @@ export function App({
         return false
       }
     },
-    [config.proxy, updateGlobalConfig],
+    [applyAppSecretTransaction, config.proxy, updateGlobalConfig],
   )
 
   const handleCollectionProxyCredentialsChange = useCallback(
@@ -617,7 +630,7 @@ export function App({
               : deleteCollectionSettingSecret(dir, name),
         }))
         if (scope === "app") {
-          await applySettingsSecretTransaction(mutations, () => {
+          await applyAppSecretTransaction(mutations, () => {
             if (
               !updateGlobalConfig(
                 { proxy: proxy as AppProxySettings },
@@ -651,7 +664,12 @@ export function App({
         return false
       }
     },
-    [config.proxy, persistCollectionSettingsTransaction, updateGlobalConfig],
+    [
+      applyAppSecretTransaction,
+      config.proxy,
+      persistCollectionSettingsTransaction,
+      updateGlobalConfig,
+    ],
   )
 
   const handleTlsPassphraseChange = useCallback(

@@ -197,29 +197,30 @@ export function ProxySettingsForm({
   )
 
   const publish = useCallback(
-    (next: FormValues): "saved" | "invalid" | "failed" => {
+    // Returns false when saving failed, or the validation error.
+    (next: FormValues): boolean | string => {
       if (next.mode !== "custom") {
         setError(null)
         const output = { mode: next.mode } as
           | AppProxySettings
           | CollectionProxySettings
-        if (!onChange(output)) return "failed"
+        if (!onChange(output)) return false
         lastPublishedRef.current = `${scope}:${JSON.stringify(output)}`
-        return "saved"
+        return true
       }
       let url = next.url.trim()
       if (next.editor === "fields") {
         const result = buildStructuredProxyTemplate(next.fields)
         if ("error" in result) {
           setError(result.error)
-          return "invalid"
+          return result.error
         }
         url = result.url
       } else {
         const validationError = validateProxyTemplate(url)
         if (validationError) {
           setError(validationError)
-          return "invalid"
+          return validationError
         }
       }
       setError(null)
@@ -234,29 +235,39 @@ export function ProxySettingsForm({
           ? { auth: true }
           : {}),
       }
-      if (!onChange(output)) return "failed"
+      if (!onChange(output)) return false
       lastPublishedRef.current = `${scope}:${JSON.stringify(output)}`
-      return "saved"
+      return true
     },
     [credentials.username, onChange, scope],
   )
 
   const update = useCallback(
-    (patch: Partial<FormValues>, persist = true): boolean => {
+    (
+      patch: Partial<FormValues>,
+      persist = true,
+      field?: Field,
+    ): boolean | string => {
       const current = valuesRef.current
       const next = { ...current, ...patch }
       valuesRef.current = next
       setValues(next)
-      if (!persist || publish(next) !== "failed") return true
+      const result = persist ? publish(next) : true
+      // An error in another field must not block this one.
+      const rejected =
+        typeof result === "string" &&
+        proxyErrorField(result, next.editor) === field
+      if (result !== false && !rejected) return true
+      if (rejected) setError(error)
       valuesRef.current = current
       setValues(current)
-      return false
+      return result
     },
-    [publish],
+    [error, publish],
   )
 
-  const updateFields = (patch: Partial<StructuredProxyFields>) =>
-    update({ fields: { ...valuesRef.current.fields, ...patch } })
+  const updateFields = (patch: Partial<StructuredProxyFields>, field?: Field) =>
+    update({ fields: { ...valuesRef.current.fields, ...patch } }, true, field)
 
   const saveCredentials = useCallback(
     (patch: Partial<ProxyCredentials>) => {
@@ -547,7 +558,7 @@ export function ProxySettingsForm({
                 value={values.fields.hostname}
                 placeholder="proxy.example or ::1"
                 description="Hostname or IP address of the proxy server."
-                onCommit={(hostname) => updateFields({ hostname })}
+                onCommit={(hostname) => updateFields({ hostname }, "hostname")}
               />
               <SettingsTextField
                 {...textField("port")}
@@ -555,7 +566,7 @@ export function ProxySettingsForm({
                 value={values.fields.port}
                 placeholder="8080"
                 description="Uses the protocol default when empty."
-                onCommit={(port) => updateFields({ port })}
+                onCommit={(port) => updateFields({ port }, "port")}
               />
             </>
           ) : (
@@ -565,7 +576,7 @@ export function ProxySettingsForm({
               value={values.url}
               placeholder="http://proxy.example:8080"
               description={advancedCredentialDescription}
-              onCommit={(url) => update({ url })}
+              onCommit={(url) => update({ url }, true, "proxy-url")}
             />
           )}
           <SettingsTextField

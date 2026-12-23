@@ -766,4 +766,41 @@ describe("ProxySettingsForm", () => {
     expect(calls).toEqual(["disable"])
     cleanup()
   })
+
+  it("keeps an invalid port open and restores it on Escape", async () => {
+    const { keymap, host, cleanup } = setupKeymap()
+    const saved: unknown[] = []
+    const { renderOnce, captureCharFrame, mockInput } = await testRender(
+      <KeymapProvider keymap={keymap}>
+        <ThemeProvider activeIndex={0} previewIndex={null}>
+          <ProxySettingsForm
+            scope="app"
+            focused
+            proxy={{ mode: "custom", url: "http://proxy.test:80" }}
+            onChange={(proxy) => {
+              saved.push(proxy)
+              return true
+            }}
+          />
+        </ThemeProvider>
+      </KeymapProvider>,
+      { width: 90, height: 34 },
+    )
+    for (let index = 0; index < 4; index++) {
+      await act(async () => host.press("down"))
+    }
+    await act(async () => host.press("return"))
+    await act(async () => mockInput.typeText("000"))
+    await act(async () => host.press("tab"))
+    await renderOnce()
+    expect(captureCharFrame()).toContain("Port (optional): 80000")
+    expect(captureCharFrame()).toContain("Proxy port")
+
+    await act(async () => host.press("escape"))
+    await renderOnce()
+    expect(captureCharFrame()).toMatch(/Port \(optional\): 80 /)
+    expect(captureCharFrame()).not.toContain("Proxy port")
+    expect(saved).toEqual([])
+    cleanup()
+  })
 })

@@ -24,7 +24,7 @@ export function TlsSettingsForm({
   collectionDir,
   onChange,
   onPassphraseChange,
-  onRemoveProfile,
+  onRemoveProfile = async () => false,
   onExit,
   onFocus,
   onFieldFocus,
@@ -48,6 +48,8 @@ export function TlsSettingsForm({
   const profiles = settings?.clientCertificates ?? []
   const [field, setField] = useState(0)
   const [editing, setEditing] = useState(false)
+  // Remounts the rows, so a rejected draft or error cannot move to another one.
+  const [removals, setRemovals] = useState(0)
   const fieldCount =
     profiles.length === 0
       ? ADD_PROFILE_FIELD + 1
@@ -119,10 +121,10 @@ export function TlsSettingsForm({
       if (editedProfile === index || activeSettingsEdit.commit?.() === false) {
         activeSettingsEdit.discard?.()
       }
-      if (onRemoveProfile) void onRemoveProfile(index)
-      else save({ clientCertificates: profiles.filter((_, i) => i !== index) })
+      setRemovals((count) => count + 1)
+      void onRemoveProfile(index)
     },
-    [field, onRemoveProfile, profiles, save],
+    [field, onRemoveProfile],
   )
 
   useEffect(() => {
@@ -271,7 +273,7 @@ export function TlsSettingsForm({
         )
         return (
           <box
-            key={index}
+            key={`${removals}:${index}`}
             id={`settings-tls-profile-${index}`}
             border={[...LeftBar.border]}
             customBorderChars={LeftBar.customBorderChars}
