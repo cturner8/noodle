@@ -80,7 +80,6 @@ import {
   restoreHiddenValues,
   type LargeValue,
 } from "./largeValue"
-import { base64CopyError } from "./commandActions"
 import { STREAM_EVENT_LIMIT, STREAM_RETAIN_LIMIT } from "../executionBounds"
 import { scriptExecutionSucceeded } from "../preRequestScript"
 import {
@@ -90,7 +89,6 @@ import {
 } from "../responseBody"
 import { ResponseBinaryBody } from "./ResponseBinaryBody"
 import { ResponseFileContext } from "./responseFileContext"
-import { ActionButton } from "./ActionButton"
 import { bindingDefaults, displayKey, type Keybinds } from "./keybind"
 
 const NO_REVEALED_VALUES: ReadonlySet<string> = new Set()
@@ -1545,48 +1543,10 @@ export function ResponsePane({
         isBinary &&
         state.response.bodyBytes &&
         activeTab === "body" &&
-        fileActions ? (
-          <box style={{ flexDirection: "column", flexShrink: 0 }}>
-            <box
-              style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 1 }}
-            >
-              <ActionButton
-                label="Save file"
-                shortcut={displayKey(keybinds.response_save_file)}
-                mutedLabel
-                onAction={() => fileActions.save()}
-              />
-              <ActionButton
-                label="Open in default app"
-                shortcut={displayKey(keybinds.response_open_file)}
-                mutedLabel
-                disabled={!fileActions.savedPath}
-                onAction={() => fileActions.open()}
-              />
-              {fileActions.copyBase64 ? (
-                <ActionButton
-                  label="Copy base64"
-                  shortcut={displayKey(keybinds.response_copy_body)}
-                  mutedLabel
-                  disabled={base64CopyError(sendState) !== undefined}
-                  onAction={() => fileActions.copyBase64?.()}
-                />
-              ) : null}
-              {fileActions.copyMetadata ? (
-                <ActionButton
-                  label="Copy metadata"
-                  shortcut={displayKey(keybinds.response_copy_metadata)}
-                  mutedLabel
-                  onAction={() => fileActions.copyMetadata?.()}
-                />
-              ) : null}
-            </box>
-            {fileActions.savedPath ? (
-              <text fg={theme.textMuted} wrapMode="word">
-                {fileActions.savedPath}
-              </text>
-            ) : null}
-          </box>
+        fileActions?.savedPath ? (
+          <text fg={theme.textMuted} wrapMode="word" style={{ flexShrink: 0 }}>
+            {fileActions.savedPath}
+          </text>
         ) : null}
       </box>
     </Frame>

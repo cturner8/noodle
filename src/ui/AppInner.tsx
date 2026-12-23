@@ -114,8 +114,6 @@ import { ResponseFileContext } from "./responseFileContext"
 import {
   beginResponseFileSave,
   beginLargeValueSave,
-  copyResponseBase64,
-  copyResponseMetadata,
   completeResponseFileSave,
   openSavedResponseFile,
 } from "./commandActions"
@@ -1168,10 +1166,6 @@ export function AppInner({
         responseState.status === "done"
           ? savedResponsePaths.current.get(responseState.response)
           : undefined,
-      copyBase64: () =>
-        copyResponseBase64({ renderer, responseStateRef, draftRef }),
-      copyMetadata: () =>
-        copyResponseMetadata({ renderer, responseStateRef, draftRef }),
       saveValue: () =>
         beginLargeValueSave(
           responseQueryRef.current?.largeValue?.(),

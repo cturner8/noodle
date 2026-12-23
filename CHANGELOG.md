@@ -4,6 +4,14 @@ All notable changes to Noodle are documented in this file.
 
 ## [Unreleased]
 
+### 🔧 Refactors
+
+- Remove the row of file buttons under a binary response body. Save, open, copy as base64, and copy metadata stay in the footer, which is clickable while the response pane is focused, and in the command palette. The path of the saved file still appears under the body.
+
+### 🐞 Fixes
+
+- Fit all four binary response actions in the footer at 100 columns, and keep the label of a footer action whose shortcut is cleared instead of showing a blank gap on narrower terminals.
+
 ## [1.1.2] - 2026-12-22
 
 ![Noodle's Network tab showing total time, size, a waterfall of DNS, connect, TLS, wait, and download, and connection events](https://raw.githubusercontent.com/noodle-rest/noodle/main/assets/network.png)

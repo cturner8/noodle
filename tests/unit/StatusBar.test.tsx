@@ -5,7 +5,11 @@ import { MouseButtons } from "@opentui/core/testing"
 import { createTestRender } from "../testRender"
 import { ThemeProvider, THEMES } from "../../src/ui/theme"
 import { StatusBar } from "../../src/ui/StatusBar"
-import { bindingDefaults } from "../../src/ui/keybind"
+import {
+  bindingDefaults,
+  displayKey,
+  type Keybinds,
+} from "../../src/ui/keybind"
 import { getKeybindingHints } from "../../src/ui/keybindingHints"
 import type { HintSegment } from "../../src/ui/keybindingHints"
 
@@ -29,6 +33,32 @@ function sidebarHints(): HintSegment[] {
     jumpMode: false,
     sendState: { status: "idle" },
     keybinds: kb,
+  }).footer
+}
+
+function binaryResponseHints(keybinds: Keybinds): HintSegment[] {
+  return getKeybindingHints({
+    view: "main",
+    focus: "response",
+    tab: "body",
+    paneMode: "base",
+    collectionMode: "collection",
+    overlayActive: false,
+    jumpMode: false,
+    responseFileSaved: true,
+    sendState: {
+      status: "done",
+      response: {
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        body: "",
+        bodyKind: "binary",
+        timeMs: 1,
+        bodyBytes: new Uint8Array(),
+      },
+    },
+    keybinds,
   }).footer
 }
 
@@ -552,5 +582,49 @@ describe("StatusBar component", () => {
       .lines.flatMap((line) => line.spans)
       .find((span) => span.text.includes("save"))
     expect(clickedSpan!.bg.equals(hoverColor)).toBe(false)
+  })
+
+  it("fits every binary response action, labelled at 100 columns", async () => {
+    const actions = [
+      [displayKey(kb.response_save_file), "save"],
+      [displayKey(kb.response_open_file), "open"],
+      [displayKey(kb.response_copy_body), "base64"],
+      [displayKey(kb.response_copy_metadata), "info"],
+    ]
+    for (const width of [80, 100]) {
+      const { renderOnce, captureCharFrame } = await testRender(
+        <ThemeProvider activeIndex={0} previewIndex={null}>
+          <StatusBar
+            kb={kb}
+            globalHints={emptyHints}
+            footerHints={binaryResponseHints(kb)}
+            sendCommand="request.send"
+          />
+        </ThemeProvider>,
+        { width, height: 1 },
+      )
+      await renderOnce()
+      const frame = captureCharFrame()
+      for (const [key, word] of actions)
+        expect(frame).toContain(width >= 100 ? `${key} ${word}` : key!)
+      expect(frame).toContain("send")
+    }
+  })
+
+  it("keeps the label of an action without a shortcut on compact terminals", async () => {
+    const keybinds = { ...kb, response_save_file: "" }
+    const { renderOnce, captureCharFrame } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <StatusBar
+          kb={keybinds}
+          globalHints={emptyHints}
+          footerHints={binaryResponseHints(keybinds)}
+        />
+      </ThemeProvider>,
+      { width: 80, height: 1 },
+    )
+    await renderOnce()
+    expect(captureCharFrame()).toContain("save")
+    expect(captureCharFrame()).not.toContain("open")
   })
 })

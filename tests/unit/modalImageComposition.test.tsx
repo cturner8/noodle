@@ -762,7 +762,6 @@ describe("images beneath modal backdrops", () => {
       expect(allocated).toHaveLength(1)
       expect(() => allocated[0]!.info()).toThrow()
       expect(setup.captureCharFrame()).toContain("Preview unavailable:")
-      expect(setup.captureCharFrame()).toContain("Save file")
       expect(setup.image()).toBeUndefined()
     } finally {
       spy.mockRestore()

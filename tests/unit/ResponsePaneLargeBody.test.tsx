@@ -12,10 +12,8 @@ import {
   CodeEditorScrollBarRenderable,
 } from "../../src/ui/editor/CodeEditor"
 import type { SendState } from "../../src/ui/sendState"
-import type { Response } from "../../src/schema"
 import type { ResponseQueryController } from "../../src/ui/responseQuery"
 import { LARGE_VALUE_LIMIT } from "../../src/ui/largeValue"
-import { ResponseFileContext } from "../../src/ui/responseFileContext"
 
 extend({
   "code-editor": CodeEditorRenderable,
@@ -46,7 +44,6 @@ async function frame(
     focused?: boolean
     queryRef?: { current: ResponseQueryController | null }
     copyRef?: { current: string | null }
-    fileActions?: Parameters<typeof ResponseFileContext.Provider>[0]["value"]
   } = {},
 ) {
   const { keymap, cleanup } = createTestKeymap()
@@ -58,16 +55,14 @@ async function frame(
       }
     >
       <ThemeProvider activeIndex={0} previewIndex={null}>
-        <ResponseFileContext.Provider value={options.fileActions ?? null}>
-          <ResponsePane
-            state={state}
-            bodyView={options.bodyView ?? "source"}
-            focused={options.focused ?? false}
-            responseKey="r"
-            responseQueryRef={options.queryRef}
-            responseBodyForCopyRef={options.copyRef}
-          />
-        </ResponseFileContext.Provider>
+        <ResponsePane
+          state={state}
+          bodyView={options.bodyView ?? "source"}
+          focused={options.focused ?? false}
+          responseKey="r"
+          responseQueryRef={options.queryRef}
+          responseBodyForCopyRef={options.copyRef}
+        />
       </ThemeProvider>
     </KeymapProvider>,
     { width: options.width ?? 140, height: 16 },
@@ -424,47 +419,5 @@ describe("ResponsePane truncation marks", () => {
     cleanup()
     expect(text).toContain("Stopped retaining after 7B: 3.0MB of 3.0MB")
     expect(text).toContain("noodle request run --output")
-  })
-})
-
-describe("ResponsePane binary actions", () => {
-  it("offers base64 and metadata copy next to Save", async () => {
-    const response: Response = {
-      status: 200,
-      statusText: "OK",
-      headers: { "content-type": "application/octet-stream" },
-      body: "",
-      bodyKind: "binary",
-      timeMs: 1,
-    }
-    Object.defineProperty(response, "bodyBytes", {
-      value: new Uint8Array([1, 2, 3]),
-    })
-    let copied = ""
-    const { render, text, cleanup } = await frame(
-      { status: "done", response },
-      {
-        width: 160,
-        fileActions: {
-          save: () => true,
-          open: () => true,
-          copyBase64: () => {
-            copied = "base64"
-            return true
-          },
-          copyMetadata: () => true,
-        },
-      },
-    )
-    expect(text).toContain("Copy base64")
-    expect(text).toContain("Copy metadata")
-    const lines = text.split("\n")
-    const row = lines.findIndex((line) => line.includes("Copy base64"))
-    await act(async () => {
-      await render.mockMouse.click(lines[row]!.indexOf("Copy base64") + 2, row)
-      await render.renderOnce()
-    })
-    expect(copied).toBe("base64")
-    cleanup()
   })
 })
