@@ -30,6 +30,7 @@ import {
   appSettingSecretAccount,
   applySettingsSecretTransaction,
   collectionSettingSecretAccount,
+  deferStoredSecretCleanup,
   deleteAppSettingSecret,
   deleteCollectionSettingSecret,
   deleteStoredSecret,
@@ -75,6 +76,66 @@ afterEach(() => {
 })
 
 describe("secret storage", () => {
+  it("drains source cleanup only after its declaration is removed", async () => {
+    const root = await mkdtemp(join(tmpdir(), "noodle-secret-cleanup-source-"))
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await env.saveEnvironment(join(root, ".environments"), {
+      name: "dev",
+      vars: {},
+      secretVars: { TOKEN: "missing" },
+    })
+    await setStoredSecret(root, "dev", "TOKEN", "stored")
+    await deferStoredSecretCleanup(root, "dev", "TOKEN")
+
+    expect(await getStoredSecret(root, "dev", "TOKEN")).toBe("stored")
+    await env.saveEnvironment(join(root, ".environments"), {
+      name: "dev",
+      vars: {},
+    })
+    expect(await getStoredSecret(root, "dev", "TOKEN")).toBeNull()
+  })
+
+  it("drains destination cleanup only after its declaration is published", async () => {
+    const root = await mkdtemp(
+      join(tmpdir(), "noodle-secret-cleanup-destination-"),
+    )
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await env.saveEnvironment(join(root, ".environments"), {
+      name: "dev",
+      vars: {},
+    })
+    await setStoredSecret(root, "dev", "TOKEN", "stale")
+    await deferStoredSecretCleanup(root, "dev", "TOKEN", true)
+
+    expect(await getStoredSecret(root, "dev", "TOKEN")).toBe("stale")
+    await env.saveEnvironment(join(root, ".environments"), {
+      name: "dev",
+      vars: {},
+      secretVars: { TOKEN: "missing" },
+    })
+    expect(await getStoredSecret(root, "dev", "TOKEN")).toBeNull()
+  })
+
+  it("drains the actionable tombstone when cleanup generations coexist", async () => {
+    const root = await mkdtemp(
+      join(tmpdir(), "noodle-secret-cleanup-generations-"),
+    )
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await env.saveEnvironment(join(root, ".environments"), {
+      name: "dev",
+      vars: {},
+      secretVars: { TOKEN: "missing" },
+    })
+    await setStoredSecret(root, "dev", "TOKEN", "stale")
+    await deferStoredSecretCleanup(root, "dev", "TOKEN", false)
+    await deferStoredSecretCleanup(root, "dev", "TOKEN", true)
+
+    expect(await getStoredSecret(root, "dev", "TOKEN")).toBeNull()
+  })
+
   it("isolates app, collection, proxy, and TLS setting accounts", async () => {
     const root = await mkdtemp(join(tmpdir(), "noodle-settings-secret-"))
     const collectionId = "123e4567-e89b-42d3-a456-426614174000"

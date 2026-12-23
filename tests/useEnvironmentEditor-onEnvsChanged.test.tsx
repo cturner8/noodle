@@ -142,6 +142,7 @@ describe("useEnvironmentEditor onEnvsChanged callback", () => {
   afterEach(async () => {
     delete process.env.NOODLE_DECLARED_ONLY
     delete process.env.NOODLE_PROCESS_SECRET
+    delete process.env.RENAMED_TOKEN
     setSecretBackendForTests(undefined)
     await rm(root, { recursive: true, force: true })
   })
@@ -263,6 +264,366 @@ describe("useEnvironmentEditor onEnvsChanged callback", () => {
     expect(await env.listEnvironments(dir)).not.toContain("renamed")
     expect(await getStoredSecret(root, "alpha", "TOKEN")).toBe("new-token")
     expect(await getStoredSecret(root, "renamed", "TOKEN")).toBeNull()
+  })
+
+  it("renames a declared-only secret key without accessing unavailable storage", async () => {
+    const memory = memoryBackend()
+    setSecretBackendForTests(memory)
+    await env.saveEnvironment(dir, {
+      name: "alpha",
+      vars: {},
+      secretVars: { TOKEN: "missing" },
+    })
+    await setStoredSecret(root, "alpha", "TOKEN", "inaccessible-old-value")
+    await setStoredSecret(
+      root,
+      "alpha",
+      "RENAMED_TOKEN",
+      "inaccessible-destination-value",
+    )
+    const get = mock(async () => {
+      throw new Error("backend unavailable")
+    })
+    const set = mock(async () => {
+      throw new Error("backend unavailable")
+    })
+    const remove = mock(async () => {
+      throw new Error("backend unavailable")
+    })
+    const backend: SecretBackend = {
+      get,
+      set,
+      delete: remove,
+    }
+    setSecretBackendForTests(backend)
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+    get.mockClear()
+    set.mockClear()
+    remove.mockClear()
+
+    act(() => ref.current!.activateVar(0, false, "key"))
+    await renderOnce()
+    act(() => ref.current!.setEditKey("RENAMED_TOKEN"))
+    await renderOnce()
+    act(() => ref.current!.commitEdit())
+    await renderOnce()
+    await act(async () => ref.current!.save())
+    await renderOnce()
+
+    expect(ref.current!.error).toBeNull()
+    expect(await env.listEnvironments(dir)).toContain("alpha")
+    expect(get).not.toHaveBeenCalled()
+    expect(set).not.toHaveBeenCalled()
+    expect(remove).not.toHaveBeenCalled()
+    expect(await readFile(join(dir, "alpha.env"), "utf8")).toContain(
+      "# @secret RENAMED_TOKEN\nRENAMED_TOKEN=\n",
+    )
+    expect(await readFile(join(dir, "alpha.env"), "utf8")).not.toContain(
+      "# @secret TOKEN",
+    )
+
+    setSecretBackendForTests(memory)
+    expect(await getStoredSecret(root, "alpha", "TOKEN")).toBeNull()
+    expect(await getStoredSecret(root, "alpha", "RENAMED_TOKEN")).toBeNull()
+  })
+
+  it("cleans a stale destination behind a process-backed rename", async () => {
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await env.saveEnvironment(dir, {
+      name: "alpha",
+      vars: {},
+      secretVars: { TOKEN: "missing" },
+    })
+    await setStoredSecret(root, "alpha", "RENAMED_TOKEN", "stale-destination")
+    process.env.RENAMED_TOKEN = "process-value"
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+
+    act(() => ref.current!.activateVar(0, false, "key"))
+    await renderOnce()
+    act(() => ref.current!.setEditKey("RENAMED_TOKEN"))
+    await renderOnce()
+    act(() => ref.current!.commitEdit())
+    await renderOnce()
+    await act(async () => ref.current!.save())
+    await renderOnce()
+    delete process.env.RENAMED_TOKEN
+
+    expect(ref.current!.error).toBeNull()
+    expect(await getStoredSecret(root, "alpha", "RENAMED_TOKEN")).toBeNull()
+  })
+
+  it("cleans a stale destination behind a disabled secret rename", async () => {
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await env.saveEnvironment(dir, {
+      name: "alpha",
+      vars: {},
+      secretVars: { TOKEN: "disabled" },
+    })
+    await setStoredSecret(root, "alpha", "RENAMED_TOKEN", "stale-destination")
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+
+    act(() => ref.current!.activateVar(0, false, "key"))
+    await renderOnce()
+    act(() => ref.current!.setEditKey("RENAMED_TOKEN"))
+    await renderOnce()
+    act(() => ref.current!.commitEdit())
+    await renderOnce()
+    await act(async () => ref.current!.save())
+    await renderOnce()
+
+    expect(ref.current!.error).toBeNull()
+    expect(await getStoredSecret(root, "alpha", "RENAMED_TOKEN")).toBeNull()
+  })
+
+  it("renames an environment containing a declared-only secret without storage access", async () => {
+    await env.saveEnvironment(dir, {
+      name: "alpha",
+      vars: {},
+      secretVars: { TOKEN: "missing" },
+    })
+    const get = mock(async () => {
+      throw new Error("backend unavailable")
+    })
+    const set = mock(async () => {
+      throw new Error("backend unavailable")
+    })
+    const remove = mock(async () => {
+      throw new Error("backend unavailable")
+    })
+    setSecretBackendForTests({ get, set, delete: remove })
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+    get.mockClear()
+    set.mockClear()
+    remove.mockClear()
+
+    await act(async () => {
+      ref.current!.setName("renamed")
+      await ref.current!.save()
+    })
+    await renderOnce()
+
+    expect(ref.current!.error).toBeNull()
+    expect(await env.listEnvironments(dir)).toContain("renamed")
+    expect(await env.listEnvironments(dir)).not.toContain("alpha")
+    expect(get).not.toHaveBeenCalled()
+    expect(set).not.toHaveBeenCalled()
+    expect(remove).not.toHaveBeenCalled()
+    expect(await readFile(join(dir, "renamed.env"), "utf8")).toContain(
+      "# @secret TOKEN\nTOKEN=\n",
+    )
+  })
+
+  it("rolls back deferred cleanup when a renamed declaration cannot be saved", async () => {
+    const memory = memoryBackend()
+    setSecretBackendForTests(memory)
+    await env.saveEnvironment(dir, {
+      name: "alpha",
+      vars: {},
+      secretVars: { TOKEN: "missing" },
+    })
+    await setStoredSecret(root, "alpha", "TOKEN", "inaccessible-old-value")
+    await setStoredSecret(
+      root,
+      "alpha",
+      "RENAMED_TOKEN",
+      "inaccessible-destination-value",
+    )
+    setSecretBackendForTests({
+      async get() {
+        throw new Error("backend unavailable")
+      },
+      async set() {
+        throw new Error("backend unavailable")
+      },
+      async delete() {
+        throw new Error("backend unavailable")
+      },
+    })
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+    act(() => ref.current!.activateVar(0, false, "key"))
+    await renderOnce()
+    act(() => ref.current!.setEditKey("RENAMED_TOKEN"))
+    await renderOnce()
+    act(() => ref.current!.commitEdit())
+    await renderOnce()
+
+    const saveFailure = spyOn(env, "saveEnvironment").mockRejectedValue(
+      new Error("environment save unavailable"),
+    )
+    try {
+      await act(async () => ref.current!.save())
+      await renderOnce()
+    } finally {
+      saveFailure.mockRestore()
+    }
+
+    expect(ref.current!.error).toContain("environment save unavailable")
+    expect(await readFile(join(dir, "alpha.env"), "utf8")).toContain(
+      "# @secret TOKEN\nTOKEN=\n",
+    )
+    setSecretBackendForTests(memory)
+    expect(await getStoredSecret(root, "alpha", "TOKEN")).toBe(
+      "inaccessible-old-value",
+    )
+    expect(await getStoredSecret(root, "alpha", "RENAMED_TOKEN")).toBe(
+      "inaccessible-destination-value",
+    )
+  })
+
+  it("removes a hidden vault value behind a process secret", async () => {
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    process.env.NOODLE_PROCESS_SECRET = "process-only"
+    await setStoredSecret(
+      root,
+      "alpha",
+      "NOODLE_PROCESS_SECRET",
+      "hidden-keychain-value",
+    )
+    await env.saveEnvironment(dir, {
+      name: "alpha",
+      vars: {},
+      secretVars: { NOODLE_PROCESS_SECRET: "process" },
+    })
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+
+    act(() => ref.current!.revertVar(0))
+    await renderOnce()
+    await act(async () => ref.current!.save())
+    await renderOnce()
+
+    expect(ref.current!.error).toBeNull()
+    expect(
+      await getStoredSecret(root, "alpha", "NOODLE_PROCESS_SECRET"),
+    ).toBeNull()
+    expect(await readFile(join(dir, "alpha.env"), "utf8")).not.toContain(
+      "# @secret NOODLE_PROCESS_SECRET",
+    )
+  })
+
+  it("removes a hidden vault value behind a disabled secret", async () => {
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await setStoredSecret(root, "alpha", "TOKEN", "hidden-keychain-value")
+    await env.saveEnvironment(dir, {
+      name: "alpha",
+      vars: {},
+      secretVars: { TOKEN: "disabled" },
+    })
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+
+    act(() => ref.current!.revertVar(0))
+    await renderOnce()
+    await act(async () => ref.current!.save())
+    await renderOnce()
+
+    expect(ref.current!.error).toBeNull()
+    expect(await getStoredSecret(root, "alpha", "TOKEN")).toBeNull()
+    expect(await readFile(join(dir, "alpha.env"), "utf8")).not.toContain(
+      "# @secret TOKEN",
+    )
+  })
+
+  it("does not publish a renamed keychain secret when storage migration fails", async () => {
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await setStoredSecret(root, "alpha", "TOKEN", "old-token")
+    await env.saveEnvironment(dir, {
+      name: "alpha",
+      vars: {},
+      secretVars: { TOKEN: "keychain" },
+    })
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+
+    backend.failSet = true
+    act(() => ref.current!.activateVar(0, false, "key"))
+    await renderOnce()
+    act(() => ref.current!.setEditKey("RENAMED_TOKEN"))
+    await renderOnce()
+    act(() => ref.current!.commitEdit())
+    await renderOnce()
+    await act(async () => ref.current!.save())
+    await renderOnce()
+
+    expect(ref.current!.error).toContain("secret write failed")
+    expect(ref.current!.dirty).toBe(true)
+    expect(await env.listEnvironments(dir)).toContain("alpha")
+    expect(await getStoredSecret(root, "alpha", "TOKEN")).toBe("old-token")
+    expect(await getStoredSecret(root, "alpha", "RENAMED_TOKEN")).toBeNull()
   })
 
   it("keeps edits made while a save waits for the environment lock", async () => {
