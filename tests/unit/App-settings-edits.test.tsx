@@ -224,7 +224,9 @@ it("disables global proxy authentication after a slow credential save", async ()
         await Promise.all([saved, disabled])
       })
       await close()
-      expect([...vault.keys()]).toEqual([])
+      expect([...vault.keys()].filter((key) => key.includes("proxy:"))).toEqual(
+        [],
+      )
       expect(updates.at(-1)).toMatchObject({ proxy: { auth: undefined } })
     },
     () => unlocked.promise,

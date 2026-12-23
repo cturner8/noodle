@@ -48,8 +48,13 @@ export function TlsSettingsForm({
   const profiles = settings?.clientCertificates ?? []
   const [field, setField] = useState(0)
   const [editing, setEditing] = useState(false)
-  // Remounts the rows, so a rejected draft or error cannot move to another one.
-  const [removals, setRemovals] = useState(0)
+  // Each row keeps its key when an earlier one is removed, so a rejected draft
+  // stays with its certificate.
+  const [removedKeys, setRemovedKeys] = useState<number[]>([])
+  const rowKeys: number[] = []
+  for (let key = 0; rowKeys.length < profiles.length; key++) {
+    if (!removedKeys.includes(key)) rowKeys.push(key)
+  }
   const fieldCount =
     profiles.length === 0
       ? ADD_PROFILE_FIELD + 1
@@ -121,10 +126,13 @@ export function TlsSettingsForm({
       if (editedProfile === index || activeSettingsEdit.commit?.() === false) {
         activeSettingsEdit.discard?.()
       }
-      setRemovals((count) => count + 1)
-      void onRemoveProfile(index)
+      const key = rowKeys[index]!
+      setRemovedKeys((keys) => [...keys, key])
+      void onRemoveProfile(index).then((removed) => {
+        if (!removed) setRemovedKeys((keys) => keys.filter((k) => k !== key))
+      })
     },
-    [field, onRemoveProfile],
+    [field, onRemoveProfile, rowKeys],
   )
 
   useEffect(() => {
@@ -273,7 +281,7 @@ export function TlsSettingsForm({
         )
         return (
           <box
-            key={`${removals}:${index}`}
+            key={rowKeys[index]}
             id={`settings-tls-profile-${index}`}
             border={[...LeftBar.border]}
             customBorderChars={LeftBar.customBorderChars}

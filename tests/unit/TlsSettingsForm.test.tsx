@@ -552,4 +552,74 @@ describe("TlsSettingsForm", () => {
       cleanup()
     },
   )
+
+  it.each([true, false])(
+    "keeps a rejected draft with its certificate (removal succeeds: %s)",
+    async (removes) => {
+      const { keymap, host, cleanup } = setupKeymap()
+
+      function Harness() {
+        const [profiles, setProfiles] = useState(
+          ["a.test", "b.test", "c.test"].map((host) => ({
+            host,
+            certFile: "c.pem",
+            keyFile: "k.pem",
+          })),
+        )
+        return (
+          <TlsSettingsForm
+            focused
+            insecure={false}
+            collectionDir="/tmp/collection"
+            settings={{ clientCertificates: profiles }}
+            onChange={() => true}
+            onRemoveProfile={async (index) => {
+              if (removes)
+                setProfiles((current) => current.filter((_, i) => i !== index))
+              return removes
+            }}
+            onExit={() => {}}
+          />
+        )
+      }
+
+      const { renderOnce, renderer, mockInput, mockMouse, captureCharFrame } =
+        await testRender(
+          <KeymapProvider keymap={keymap}>
+            <ThemeProvider activeIndex={0} previewIndex={null}>
+              <Harness />
+            </ThemeProvider>
+          </KeymapProvider>,
+          { width: 90, height: 64 },
+        )
+      const click = async (id: string) => {
+        await renderOnce()
+        const target = renderer.root.findDescendantById(id)!
+        await act(async () =>
+          mockMouse.click(
+            target.screenX + 4,
+            target.screenY,
+            MouseButtons.LEFT,
+          ),
+        )
+      }
+      // Leave an invalid port on b.test, then remove a.test.
+      for (let index = 0; index < 12; index++) {
+        await act(async () => host.press("down"))
+      }
+      await act(async () => host.press("return"))
+      await act(async () => mockInput.typeText("70000"))
+      await click("settings-tls-ca-bundle")
+      await click("settings-tls-remove-0")
+      await renderOnce()
+
+      const lines = captureCharFrame().split("\n")
+      const at = (text: string) =>
+        lines.findIndex((line) => line.includes(text))
+      expect(at("Port (optional): 70000")).toBe(at("Host: b.test") + 2)
+      expect(lines.filter((line) => line.includes("70000"))).toHaveLength(1)
+      expect(at("Host: a.test") === -1).toBe(removes)
+      cleanup()
+    },
+  )
 })
