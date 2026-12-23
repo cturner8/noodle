@@ -5,22 +5,9 @@ import {
 } from "./CollectionScripts"
 import type { PrepareScriptFields } from "../editor/codeFormatting"
 import type { ScriptFields } from "../../schema"
-import {
-  MouseButton,
-  ScrollBoxRenderable,
-  TextAttributes,
-  type InputRenderable,
-  type TextareaRenderable,
-} from "@opentui/core"
+import { MouseButton, ScrollBoxRenderable, TextAttributes } from "@opentui/core"
 import { useKeymap } from "@opentui/keymap/react"
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type {
   AppProxySettings,
   Auth,
@@ -49,11 +36,12 @@ import { FullBorder, LeftBar } from "../borders"
 import { Frame } from "../Frame"
 import { Checkbox } from "../Checkbox"
 import { Select } from "../Select"
-import { VarInput, type VarInputHandle } from "../VarInput"
+import { Badge } from "../Badge"
 import { JumpBadge, JUMP_BADGE_TOP_INDENT } from "../JumpBadge"
 import { SIDEBAR_WIDTH } from "../Sidebar"
 import { ProxySettingsForm } from "./ProxySettingsForm"
 import { SettingsField } from "./SettingsField"
+import { activeSettingsEdit, SettingsTextField } from "./SettingsTextField"
 import { TlsSettingsForm } from "./TlsSettingsForm"
 import { CollectionAuth } from "./CollectionAuth"
 import { moveRegisteredCollection } from "./collectionRegistry"
@@ -106,6 +94,9 @@ const KEYBIND_CATEGORIES: readonly KeybindCategory[] = [
   "Workspace",
   "System",
 ]
+
+/** Draft being edited: Enter saves a line and adds a new line to multiline. */
+export type SettingsEditing = false | "line" | "multiline"
 
 export function parseTimelineMaxEntries(
   rawValue: string,
@@ -184,6 +175,7 @@ export function SettingsView({
   onCollectionsChange,
   onCollectionUnregister,
   onRegisterCollection,
+  onEditingChange,
 }: {
   runLocked?: boolean
   scope: SettingsScope
@@ -263,6 +255,7 @@ export function SettingsView({
   onCollectionsChange: (collections: string[]) => boolean
   onCollectionUnregister: (path: string) => void
   onRegisterCollection: (path: string) => string | null
+  onEditingChange?: (editing: SettingsEditing) => void
 }) {
   const theme = useTheme()
   const contentLocked =
@@ -270,12 +263,11 @@ export function SettingsView({
   const section = contentLocked ? null : category
   const keymap = useKeymap()
   const scrollRef = useRef<ScrollBoxRenderable | null>(null)
-  const pathInputRef = useRef<VarInputHandle | null>(null)
-  const collectionNameRef = useRef<InputRenderable | null>(null)
-  const collectionDescriptionRef = useRef<TextareaRenderable | null>(null)
-  const timelineMaxEntriesRef = useRef<InputRenderable | null>(null)
+  // A run that starts mid-edit drops the draft instead of saving it.
+  const contentLockedRef = useRef(contentLocked)
+  contentLockedRef.current = contentLocked
   const [contentIndex, setContentIndex] = useState(0)
-  const [scriptEditing, setScriptEditing] = useState(false)
+  const [editing, setEditing] = useState<SettingsEditing>(false)
   const [selectOpen, setSelectOpen] = useState(false)
   const [captureName, setCaptureName] = useState<KeybindName | null>(null)
   const [message, setMessage] = useState<{
@@ -283,21 +275,6 @@ export function SettingsView({
     kind: "success" | "error"
   } | null>(null)
   const [pathInput, setPathInput] = useState("")
-  const [collectionNameDraft, setCollectionNameDraft] = useState(
-    collectionName ?? "",
-  )
-  const [collectionDescriptionDraft, setCollectionDescriptionDraft] = useState(
-    collectionDescription ?? "",
-  )
-  const [timelineMaxEntriesDraft, setTimelineMaxEntriesDraft] = useState(
-    String(timelineMaxEntries ?? DEFAULT_TIMELINE_MAX_ENTRIES),
-  )
-  const [collectionGeneralError, setCollectionGeneralError] = useState<
-    string | null
-  >(null)
-  const [proxyTextInput, setProxyTextInput] = useState(false)
-  const [tlsTextInput, setTlsTextInput] = useState(false)
-  const [authTextInput, setAuthTextInput] = useState(false)
   const [hoveredCollectionIndex, setHoveredCollectionIndex] = useState<
     number | null
   >(null)
@@ -309,7 +286,6 @@ export function SettingsView({
     0,
     categories.findIndex((item) => item.id === category),
   )
-  const collectionRegisterIndex = 0
   const keybindNames = useMemo(
     () =>
       KEYBIND_CATEGORIES.flatMap((group) =>
@@ -320,167 +296,79 @@ export function SettingsView({
       ),
     [],
   )
-  const revealProxyField = useCallback((field: string) => {
-    scrollRef.current?.scrollChildIntoView(`settings-proxy-${field}`)
+  const revealField = useCallback((id: string) => {
+    scrollRef.current?.scrollChildIntoView(id)
   }, [])
+  const revealProxyField = useCallback(
+    (field: string) => revealField(`settings-proxy-${field}`),
+    [revealField],
+  )
+  const setLineEditing = useCallback(
+    (active: boolean) => setEditing(active && "line"),
+    [],
+  )
 
+  const contentFocused = focus === "settings-content"
+  const selectRow = (index: number) => {
+    setContentIndex(index)
+    onPaneFocus("settings-content")
+  }
+  const row = (index: number) => ({
+    active: contentFocused && contentIndex === index,
+    onMouseDown: () => selectRow(index),
+  })
+  const selectProps = (index: number) => ({
+    fitContent: true,
+    focused: contentFocused && contentIndex === index,
+    onActivate: () => selectRow(index),
+    onOpenChange: setSelectOpen,
+  })
+  const textField = (index: number) => ({
+    active: contentFocused && contentIndex === index,
+    onFocus: () => selectRow(index),
+    onEditingChange: setLineEditing,
+  })
+  const saveGeneral = (
+    patch: Parameters<typeof onCollectionSettingsChange>[0],
+  ) => !contentLockedRef.current && onCollectionSettingsChange(patch)
+
+  const textEditing = !contentLocked && contentFocused && editing
   useEffect(() => {
-    setCollectionNameDraft(collectionName ?? "")
-    setCollectionDescriptionDraft(collectionDescription ?? "")
-    setTimelineMaxEntriesDraft(
-      String(timelineMaxEntries ?? DEFAULT_TIMELINE_MAX_ENTRIES),
-    )
-    setCollectionGeneralError(null)
-  }, [
-    activeCollectionDir,
-    collectionDescription,
-    collectionName,
-    timelineMaxEntries,
-  ])
-
-  const commitCollectionGeneralField = useCallback(
-    (index: number): boolean => {
-      setCollectionGeneralError(null)
-      if (index === 0) {
-        const name = collectionNameDraft.trim() || undefined
-        if (name === collectionName) return true
-        if (!onCollectionSettingsChange({ name })) return false
-        setCollectionNameDraft(name ?? "")
-        return true
-      }
-      if (index === 1) {
-        const description =
-          (
-            collectionDescriptionRef.current?.plainText ??
-            collectionDescriptionDraft
-          ).trim() || undefined
-        if (description === collectionDescription) return true
-        if (!onCollectionSettingsChange({ description })) return false
-        setCollectionDescriptionDraft(description ?? "")
-        return true
-      }
-      if (index !== 2) return true
-
-      const parsed = parseTimelineMaxEntries(timelineMaxEntriesDraft)
-      if ("error" in parsed) {
-        setCollectionGeneralError(parsed.error)
-        return false
-      }
-      const { value } = parsed
-      if (value !== timelineMaxEntries) {
-        if (!onCollectionSettingsChange({ timelineMaxEntries: value })) {
-          return false
-        }
-      }
-      setTimelineMaxEntriesDraft(String(value ?? DEFAULT_TIMELINE_MAX_ENTRIES))
-      return true
-    },
-    [
-      collectionDescription,
-      collectionDescriptionDraft,
-      collectionName,
-      collectionNameDraft,
-      onCollectionSettingsChange,
-      timelineMaxEntries,
-      timelineMaxEntriesDraft,
-    ],
-  )
-
-  const activateCollectionGeneralField = useCallback(
-    (index: number) => {
-      if (
-        contentIndex === index ||
-        commitCollectionGeneralField(contentIndex)
-      ) {
-        setContentIndex(index)
-        onPaneFocus("settings-content")
-      }
-    },
-    [commitCollectionGeneralField, contentIndex, onPaneFocus],
-  )
-
-  const commitCurrentCollectionGeneralField = useCallback(
-    () =>
-      contentLocked ||
-      scope !== "collection" ||
-      category !== "general" ||
-      commitCollectionGeneralField(contentIndex),
-    [
-      contentLocked,
-      category,
-      commitCollectionGeneralField,
-      contentIndex,
-      scope,
-    ],
-  )
-
-  useEffect(() => {
-    const textInputActive =
-      !contentLocked &&
-      focus === "settings-content" &&
-      ((category === "collections" &&
-        contentIndex === collectionRegisterIndex) ||
-        (scope === "collection" &&
-          category === "general" &&
-          contentIndex < 3) ||
-        (category === "scripts" && scriptEditing) ||
-        (category === "network" && proxyTextInput) ||
-        (category === "tls" && tlsTextInput) ||
-        (category === "auth" && authTextInput))
-    keymap.setData("app.text-input", textInputActive)
-    return () => keymap.setData("app.text-input", false)
-  }, [
-    category,
-    contentLocked,
-    scriptEditing,
-    collectionRegisterIndex,
-    contentIndex,
-    focus,
-    keymap,
-    proxyTextInput,
-    tlsTextInput,
-    authTextInput,
-    scope,
-  ])
+    keymap.setData("app.text-input", textEditing !== false)
+    onEditingChange?.(textEditing)
+    return () => {
+      keymap.setData("app.text-input", false)
+      onEditingChange?.(false)
+    }
+  }, [keymap, onEditingChange, textEditing])
 
   useEffect(() => {
     setContentIndex(0)
     setMessage(null)
     setCaptureName(null)
     setSelectOpen(false)
-    setScriptEditing(false)
-    setProxyTextInput(false)
-    setTlsTextInput(false)
-    setAuthTextInput(false)
+    setEditing(false)
     setHoveredCollectionIndex(null)
     setHoveredCategory(null)
     scrollRef.current?.scrollTo(0)
   }, [scope, category, contentLocked])
 
   useEffect(() => {
-    if (
-      focus === "settings-content" &&
-      scope === "collection" &&
-      category === "general"
-    ) {
-      if (contentIndex === 0) collectionNameRef.current?.focus()
-      else if (contentIndex === 1) collectionDescriptionRef.current?.focus()
-      else if (contentIndex === 2) timelineMaxEntriesRef.current?.focus()
-    }
-    if (
-      focus === "settings-content" &&
-      category === "collections" &&
-      contentIndex === collectionRegisterIndex
-    ) {
-      pathInputRef.current?.focus()
-    }
-  }, [category, collectionRegisterIndex, contentIndex, focus, scope])
+    if (category !== "collections") return
+    setContentIndex((index) => Math.min(index, collections.length))
+  }, [category, collections.length])
 
   useEffect(() => {
     if (focus !== "settings-content") return
     if (category === "keyboard") {
       const name = keybindNames[contentIndex]
       if (name) scrollRef.current?.scrollChildIntoView(`settings-key-${name}`)
+    } else if (category === "appearance") {
+      scrollRef.current?.scrollChildIntoView(
+        ["settings-appearance-theme", "settings-appearance-layout"][
+          contentIndex
+        ]!,
+      )
     } else if (scope === "global" && category === "behavior") {
       const id = [
         "settings-confirm-undo",
@@ -571,29 +459,23 @@ export function SettingsView({
             limit: 1,
           }).length > 0
         ) {
-          if (!commitCurrentCollectionGeneralField()) {
+          if (activeSettingsEdit.commit?.() === false) {
             event.preventDefault()
             event.stopPropagation()
           }
           return
         }
+        // The open editor owns every key; its row saves on Tab, then moves here.
         if (
-          (category === "scripts" || category === "auth") &&
-          focus === "settings-content" &&
-          keymap.getData("app.text-input")
+          textEditing &&
+          (event.name !== "tab" ||
+            category === "scripts" ||
+            category === "auth")
         )
           return
         if (event.name === "escape") {
           event.preventDefault()
           event.stopPropagation()
-          if (!commitCurrentCollectionGeneralField()) {
-            setCollectionNameDraft(collectionName ?? "")
-            setCollectionDescriptionDraft(collectionDescription ?? "")
-            setTimelineMaxEntriesDraft(
-              String(timelineMaxEntries ?? DEFAULT_TIMELINE_MAX_ENTRIES),
-            )
-            setCollectionGeneralError(null)
-          }
           onClose()
           return
         }
@@ -601,7 +483,6 @@ export function SettingsView({
           if (event.name === "left" || event.name === "right") {
             event.preventDefault()
             event.stopPropagation()
-            if (!commitCurrentCollectionGeneralField()) return
             if (scope === "global" && collectionAvailable) {
               onScopeChange("collection")
             } else if (scope === "collection") {
@@ -612,7 +493,6 @@ export function SettingsView({
           if (["up", "down", "home", "end"].includes(event.name)) {
             event.preventDefault()
             event.stopPropagation()
-            if (!commitCurrentCollectionGeneralField()) return
             const next =
               event.name === "home"
                 ? 0
@@ -640,7 +520,6 @@ export function SettingsView({
           if (["up", "down", "home", "end"].includes(event.name)) {
             event.preventDefault()
             event.stopPropagation()
-            if (!commitCollectionGeneralField(contentIndex)) return
             const next =
               event.name === "home"
                 ? 0
@@ -657,21 +536,9 @@ export function SettingsView({
           } else if (event.name === "tab") {
             event.preventDefault()
             event.stopPropagation()
-            if (!commitCollectionGeneralField(contentIndex)) return
             const next = contentIndex + (event.shift ? -1 : 1)
             if (next < 0 || next >= 7) onPaneFocus("settings-sidebar")
             else setContentIndex(next)
-          } else if (
-            event.name === "return" &&
-            (contentIndex === 0 || contentIndex === 2)
-          ) {
-            event.preventDefault()
-            event.stopPropagation()
-            commitCollectionGeneralField(contentIndex)
-          } else if (event.name === "return" && contentIndex === 1) {
-            event.preventDefault()
-            event.stopPropagation()
-            collectionDescriptionRef.current?.insertText("\n")
           } else if (
             (event.name === "space" || event.name === "return") &&
             contentIndex === 4
@@ -715,23 +582,6 @@ export function SettingsView({
         }
 
         if (category === "collections") {
-          if (
-            event.name === "return" &&
-            contentIndex === collectionRegisterIndex
-          ) {
-            event.preventDefault()
-            event.stopPropagation()
-            const error = onRegisterCollection(pathInput)
-            setMessage({
-              text: error ?? "Collection registered",
-              kind: error ? "error" : "success",
-            })
-            if (!error) {
-              setPathInput("")
-              setContentIndex(collections.length + 1)
-            }
-            return
-          }
           if (event.name === "up" || event.name === "down") {
             event.preventDefault()
             event.stopPropagation()
@@ -754,13 +604,11 @@ export function SettingsView({
             }
             return
           }
-          if (
-            keyEventToBinding(event) === keybinds.request_delete &&
-            contentIndex < collections.length
-          ) {
+          const path = collections[contentIndex - 1]
+          if (path && keyEventToBinding(event) === keybinds.request_delete) {
             event.preventDefault()
             event.stopPropagation()
-            onCollectionUnregister(collections[contentIndex - 1]!)
+            onCollectionUnregister(path)
           }
           return
         }
@@ -791,7 +639,7 @@ export function SettingsView({
             setContentIndex(next)
           }
         } else if (
-          event.name === "space" &&
+          (event.name === "space" || event.name === "return") &&
           category === "behavior" &&
           (contentIndex === 0 || contentIndex === 2)
         ) {
@@ -810,10 +658,7 @@ export function SettingsView({
     category,
     categoryIndex,
     collectionAvailable,
-    collectionRegisterIndex,
     collections,
-    commitCollectionGeneralField,
-    commitCurrentCollectionGeneralField,
     confirmUndoAll,
     formatOnSave,
     onFormatOnSaveChange,
@@ -822,7 +667,7 @@ export function SettingsView({
     contentLocked,
     focus,
     keybindNames,
-    keybinds.runner_open,
+    keybinds,
     keymap,
     onCategoryChange,
     onClose,
@@ -832,12 +677,21 @@ export function SettingsView({
     onConfirmUndoAllChange,
     onKeybindChange,
     onPaneFocus,
-    onRegisterCollection,
     onScopeChange,
-    pathInput,
     scope,
     selectOpen,
+    textEditing,
   ])
+
+  const paneTitle = (label: string, focused: boolean) =>
+    jumpMode ? undefined : (
+      <Badge
+        bg={theme.backgroundPanel}
+        fg={focused ? theme.primary : theme.textMuted}
+      >
+        {label}
+      </Badge>
+    )
 
   return (
     <box style={{ flexDirection: "row", flexGrow: 1, gap: 1, minHeight: 0 }}>
@@ -857,11 +711,8 @@ export function SettingsView({
         borderColor={
           focus === "settings-sidebar" ? theme.primary : theme.borderSubtle
         }
-        onPaneFocus={() => {
-          if (commitCurrentCollectionGeneralField()) {
-            onPaneFocus("settings-sidebar")
-          }
-        }}
+        titleRight={paneTitle("Settings", focus === "settings-sidebar")}
+        onPaneFocus={() => onPaneFocus("settings-sidebar")}
       >
         {jumpMode && <JumpBadge letter="s" style={JUMP_BADGE_TOP_INDENT} />}
         <box style={{ flexDirection: "row", gap: 0 }}>
@@ -869,25 +720,14 @@ export function SettingsView({
             id="settings-scope-global"
             label="Global"
             selected={scope === "global"}
-            onSelect={() => {
-              if (commitCurrentCollectionGeneralField()) {
-                onScopeChange("global")
-              }
-            }}
+            onSelect={() => onScopeChange("global")}
           />
           <ScopeButton
             id="settings-scope-collection"
             label="Collection"
             selected={scope === "collection"}
             disabled={!collectionAvailable}
-            onSelect={() => {
-              if (
-                collectionAvailable &&
-                commitCurrentCollectionGeneralField()
-              ) {
-                onScopeChange("collection")
-              }
-            }}
+            onSelect={() => onScopeChange("collection")}
           />
         </box>
         {!collectionAvailable && (
@@ -915,7 +755,6 @@ export function SettingsView({
                 borderColor={selected ? theme.primary : theme.backgroundPanel}
                 onMouseDown={(event) => {
                   if (event.button !== MouseButton.LEFT) return
-                  if (!commitCurrentCollectionGeneralField()) return
                   onCategoryChange(item.id)
                   onPaneFocus("settings-sidebar")
                   event.stopPropagation()
@@ -949,6 +788,7 @@ export function SettingsView({
         borderColor={
           focus === "settings-content" ? theme.primary : theme.borderSubtle
         }
+        titleRight={paneTitle(categories[categoryIndex]!.label, contentFocused)}
         onPaneFocus={() => onPaneFocus("settings-content")}
       >
         {jumpMode && <JumpBadge letter="c" style={JUMP_BADGE_TOP_INDENT} />}
@@ -977,118 +817,101 @@ export function SettingsView({
                 phaseRequest={scriptPhaseRequest}
                 pendingFields={collectionScriptDraft}
                 focused={focus === "settings-content"}
-                onEditingChange={setScriptEditing}
+                onEditingChange={setLineEditing}
                 onFocus={() => onPaneFocus("settings-content")}
                 onChange={onCollectionScriptsChange}
               />
             )}
             {scope === "global" && section === "appearance" && (
               <>
-                <SettingsSectionHeader
-                  title="Appearance"
-                  description="Choose how Noodle looks and arranges request panes."
-                />
-                <SettingLabel
+                <SettingsSectionHeader description="Choose how Noodle looks and arranges request panes." />
+                <SettingsField
                   id="settings-appearance-theme"
                   title="Theme"
                   description="Color palette used throughout Noodle."
-                  active={focus === "settings-content" && contentIndex === 0}
+                  {...row(0)}
                 >
                   <Select
+                    {...selectProps(0)}
                     items={THEMES.map((item, index) => ({
                       id: String(index),
                       label: item.name,
                     }))}
                     value={String(activeThemeIndex)}
-                    fitContent
-                    focused={focus === "settings-content" && contentIndex === 0}
-                    onActivate={() => setContentIndex(0)}
-                    onOpenChange={setSelectOpen}
                     onChange={(value) => onThemeChange(Number(value))}
                     maxDropdownHeight={12}
                   />
-                </SettingLabel>
-                <SettingLabel
+                </SettingsField>
+                <SettingsField
                   id="settings-appearance-layout"
                   title="Layout"
                   description="Arrange request and response panes."
-                  active={focus === "settings-content" && contentIndex === 1}
+                  {...row(1)}
                 >
                   <Select
+                    {...selectProps(1)}
                     items={[
                       { id: "stacked", label: "Stacked" },
                       { id: "side-by-side", label: "Side by side" },
                     ]}
                     value={layout}
-                    fitContent
-                    focused={focus === "settings-content" && contentIndex === 1}
-                    onActivate={() => setContentIndex(1)}
-                    onOpenChange={setSelectOpen}
                     onChange={(value) => onLayoutChange(value as typeof layout)}
                   />
-                </SettingLabel>
+                </SettingsField>
               </>
             )}
             {scope === "global" && section === "behavior" && (
               <>
-                <SettingsSectionHeader
-                  title="Behavior"
-                  description="Control confirmation prompts, formatting, and external tools."
-                />
-                <SettingLabel
+                <SettingsSectionHeader description="Control confirmation prompts, formatting, and external tools." />
+                <SettingsField
                   id="settings-confirm-undo"
                   title="Confirm undo all"
                   description="Ask before discarding every unsaved request and folder change."
                   active={focus === "settings-content" && contentIndex === 0}
                   onMouseDown={() => {
+                    selectRow(0)
                     onConfirmUndoAllChange(!confirmUndoAll)
-                    onPaneFocus("settings-content")
                   }}
                 >
                   <Checkbox checked={confirmUndoAll} theme={theme} />
-                </SettingLabel>
-                <SettingLabel
+                </SettingsField>
+                <SettingsField
                   id="settings-behavior-external-editor"
                   title="External editor"
                   description="Editor used to open collection and application settings folders."
-                  active={focus === "settings-content" && contentIndex === 1}
+                  {...row(1)}
                 >
                   <Select
+                    {...selectProps(1)}
                     items={externalEditors.map((editor) => ({
                       id: editor.id,
                       label: editor.label,
                     }))}
                     value={externalEditor?.id}
                     placeholder="No supported editors found"
-                    fitContent
                     interactive={externalEditors.length > 0}
-                    focused={focus === "settings-content" && contentIndex === 1}
-                    onActivate={() => setContentIndex(1)}
-                    onOpenChange={setSelectOpen}
                     onChange={(value) =>
                       onExternalEditorChange(value as ExternalEditorId)
                     }
                   />
-                </SettingLabel>
-                <SettingLabel
+                </SettingsField>
+                <SettingsField
                   id="settings-format-on-save"
-                  title="Format on Save"
+                  title="Format on save"
                   description="Format inline scripts, tests, and JSON bodies when saved. Collection scripts save when you leave their editor."
                   active={focus === "settings-content" && contentIndex === 2}
                   onMouseDown={() => {
-                    setContentIndex(2)
+                    selectRow(2)
                     onFormatOnSaveChange(!formatOnSave)
-                    onPaneFocus("settings-content")
                   }}
                 >
                   <Checkbox checked={formatOnSave} theme={theme} />
-                </SettingLabel>
+                </SettingsField>
               </>
             )}
             {section === "network" && (
               <>
                 <SettingsSectionHeader
-                  title="Proxy"
                   description={
                     scope === "global"
                       ? "Configure proxy behavior for Noodle requests."
@@ -1096,6 +919,8 @@ export function SettingsView({
                   }
                 />
                 <ProxySettingsForm
+                  // An open draft must save to the scope it was typed in.
+                  key={scope}
                   scope={scope === "global" ? "app" : "collection"}
                   proxy={scope === "global" ? appProxy : collectionProxy}
                   credentials={
@@ -1107,7 +932,8 @@ export function SettingsView({
                   noProxy={noProxy}
                   onExit={() => onPaneFocus("settings-sidebar")}
                   onFieldFocus={revealProxyField}
-                  onTextInputFocusChange={setProxyTextInput}
+                  onEditingChange={setLineEditing}
+                  onFocus={() => onPaneFocus("settings-content")}
                   onChange={(proxy) =>
                     scope === "global"
                       ? onAppProxyChange(proxy as AppProxySettings)
@@ -1130,31 +956,23 @@ export function SettingsView({
             )}
             {scope === "collection" && section === "auth" && (
               <>
-                <SettingsSectionHeader
-                  title="Auth"
-                  description="Default authentication for every request in this collection. A folder or request set to None sends no auth."
-                />
+                <SettingsSectionHeader description="Default authentication for every request in this collection. A folder or request set to None sends no auth." />
                 <CollectionAuth
                   key={activeCollectionDir}
                   auth={collectionAuth}
                   activeEnv={activeEnv}
                   focused={focus === "settings-content"}
-                  onRowFocus={(id) =>
-                    scrollRef.current?.scrollChildIntoView(id)
-                  }
+                  onRowFocus={revealField}
                   onExit={() => onPaneFocus("settings-sidebar")}
                   onFocus={() => onPaneFocus("settings-content")}
-                  onTextInputFocusChange={setAuthTextInput}
+                  onTextInputFocusChange={setLineEditing}
                   onChange={(auth) => onCollectionSettingsChange({ auth })}
                 />
               </>
             )}
             {scope === "collection" && section === "tls" && (
               <>
-                <SettingsSectionHeader
-                  title="Certificates"
-                  description="Configure certificate verification, trust roots, and mutual TLS for this collection."
-                />
+                <SettingsSectionHeader description="Configure certificate verification, trust roots, and mutual TLS for this collection." />
                 <TlsSettingsForm
                   settings={collectionTls}
                   passphrases={tlsPassphrases}
@@ -1162,7 +980,9 @@ export function SettingsView({
                   insecure={insecure}
                   collectionDir={activeCollectionDir}
                   onExit={() => onPaneFocus("settings-sidebar")}
-                  onTextInputFocusChange={setTlsTextInput}
+                  onEditingChange={setLineEditing}
+                  onFocus={() => onPaneFocus("settings-content")}
+                  onFieldFocus={revealField}
                   onChange={(tls) => onCollectionSettingsChange({ tls })}
                   onPassphraseChange={onTlsPassphraseChange}
                   onRemoveProfile={onTlsProfileRemove}
@@ -1171,46 +991,31 @@ export function SettingsView({
             )}
             {scope === "global" && section === "collections" && (
               <>
-                <SettingsSectionHeader
-                  title="Collections"
-                  description="Manage registered collection paths and their order."
-                />
-                <SettingsField
+                <SettingsSectionHeader description="Manage registered collection paths and their order." />
+                <SettingsTextField
+                  {...textField(0)}
                   id="settings-collection-register"
                   title="Register collection"
                   description="Add an initialized collection. Absolute paths and @/ home paths are supported."
-                  active={
-                    focus === "settings-content" &&
-                    contentIndex === collectionRegisterIndex
-                  }
-                  onMouseDown={() => {
-                    setContentIndex(collectionRegisterIndex)
-                    onPaneFocus("settings-content")
-                    pathInputRef.current?.focus()
+                  value={pathInput}
+                  placeholder="@/Projects/my-api"
+                  pathCompletion={{ kind: "directory" }}
+                  onCommit={(path) => {
+                    setPathInput(path)
+                    return true
                   }}
-                >
-                  <VarInput
-                    ref={pathInputRef}
-                    value={pathInput}
-                    env={null}
-                    isEditing
-                    isFocused={
-                      focus === "settings-content" &&
-                      contentIndex === collectionRegisterIndex
+                  onSubmit={(path) => {
+                    const error = onRegisterCollection(path)
+                    setMessage({
+                      text: error ?? "Collection registered",
+                      kind: error ? "error" : "success",
+                    })
+                    if (!error) {
+                      setPathInput("")
+                      setContentIndex(collections.length + 1)
                     }
-                    onChange={setPathInput}
-                    onFocus={() => {
-                      setContentIndex(collectionRegisterIndex)
-                      onPaneFocus("settings-content")
-                      pathInputRef.current?.focus()
-                    }}
-                    placeholder="@/Projects/my-api"
-                    backgroundColor="transparent"
-                    focusedBackgroundColor="transparent"
-                    pathCompletion={{ kind: "directory" }}
-                    style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
-                  />
-                </SettingsField>
+                  }}
+                />
                 <box style={{ flexDirection: "column", gap: 0 }}>
                   <text fg={theme.text}>Registered collections</text>
                   {collections.length === 0 ? (
@@ -1281,10 +1086,7 @@ export function SettingsView({
             )}
             {scope === "global" && section === "keyboard" && (
               <>
-                <SettingsSectionHeader
-                  title="Keyboard"
-                  description="Customize shortcuts for actions you use often."
-                />
+                <SettingsSectionHeader description="Customize shortcuts for actions you use often." />
                 <KeyboardRows
                   names={keybindNames}
                   selectedIndex={contentIndex}
@@ -1301,109 +1103,68 @@ export function SettingsView({
             )}
             {scope === "collection" && section === "general" && (
               <>
-                <SettingsSectionHeader
-                  title="General"
-                  description="Describe this collection and control its local history."
-                />
+                <SettingsSectionHeader description="Describe this collection and control its local history." />
                 <box id="settings-collection-name">
-                  <SettingLabel
+                  <SettingsTextField
+                    {...textField(0)}
+                    key={`name:${activeCollectionDir}`}
+                    id="settings-collection-name-field"
                     title="Name"
                     description="Display name used in collection menus. The directory name is used when blank."
-                    active={focus === "settings-content" && contentIndex === 0}
-                  >
-                    <input
-                      id="settings-collection-name-input"
-                      ref={collectionNameRef}
-                      value={collectionNameDraft}
-                      placeholder="Collection name"
-                      onInput={setCollectionNameDraft}
-                      onMouseDown={() => activateCollectionGeneralField(0)}
-                      focused={
-                        focus === "settings-content" && contentIndex === 0
-                      }
-                      backgroundColor="transparent"
-                      focusedBackgroundColor="transparent"
-                      textColor={theme.text}
-                      cursorColor={theme.primary}
-                      placeholderColor={theme.textMuted}
-                      paddingX={0}
-                      style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
-                    />
-                  </SettingLabel>
+                    value={collectionName}
+                    placeholder="Collection name"
+                    onCommit={(name) =>
+                      saveGeneral({ name: name.trim() || undefined })
+                    }
+                  />
                 </box>
                 <box id="settings-collection-description">
-                  <SettingLabel
+                  <SettingsTextField
+                    {...textField(1)}
+                    key={`description:${activeCollectionDir}`}
+                    id="settings-collection-description-field"
                     title="Description"
                     description="Optional notes stored with this collection."
-                    active={focus === "settings-content" && contentIndex === 1}
-                    stacked
-                  >
-                    <textarea
-                      id="settings-collection-description-input"
-                      key={`${activeCollectionDir}:${collectionDescription ?? ""}`}
-                      ref={collectionDescriptionRef}
-                      initialValue={collectionDescription ?? ""}
-                      placeholder="What is this collection for?"
-                      onContentChange={() =>
-                        setCollectionDescriptionDraft(
-                          collectionDescriptionRef.current?.plainText ?? "",
-                        )
-                      }
-                      onMouseDown={() => activateCollectionGeneralField(1)}
-                      focused={
-                        focus === "settings-content" && contentIndex === 1
-                      }
-                      backgroundColor={theme.backgroundElement}
-                      focusedBackgroundColor={theme.borderSubtle}
-                      textColor={theme.text}
-                      cursorColor={theme.primary}
-                      placeholderColor={theme.textMuted}
-                      height={4}
-                      paddingX={1}
-                      style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
-                    />
-                  </SettingLabel>
+                    multiline
+                    value={collectionDescription}
+                    placeholder="What is this collection for?"
+                    onEditingChange={(active) =>
+                      setEditing(active && "multiline")
+                    }
+                    onCommit={(description) =>
+                      saveGeneral({
+                        description: description.trim() || undefined,
+                      })
+                    }
+                  />
                 </box>
                 <box id="settings-timeline-max-entries">
-                  <SettingLabel
+                  <SettingsTextField
+                    {...textField(2)}
+                    key={`timeline:${activeCollectionDir}`}
+                    id="settings-timeline-max-entries-field"
                     title="Timeline entries"
                     description="Maximum saved responses per request. Use 0 to disable history; blank resets to 50."
-                    active={focus === "settings-content" && contentIndex === 2}
-                  >
-                    <input
-                      ref={timelineMaxEntriesRef}
-                      value={timelineMaxEntriesDraft}
-                      placeholder={String(DEFAULT_TIMELINE_MAX_ENTRIES)}
-                      onInput={(value) => {
-                        setTimelineMaxEntriesDraft(value)
-                        setCollectionGeneralError(null)
-                      }}
-                      onMouseDown={() => activateCollectionGeneralField(2)}
-                      focused={
-                        focus === "settings-content" && contentIndex === 2
-                      }
-                      backgroundColor="transparent"
-                      focusedBackgroundColor="transparent"
-                      textColor={theme.text}
-                      cursorColor={theme.primary}
-                      placeholderColor={theme.textMuted}
-                      paddingX={0}
-                      style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
-                    />
-                    {collectionGeneralError && (
-                      <text fg={theme.error} wrapMode="word">
-                        {collectionGeneralError}
-                      </text>
+                    value={String(
+                      timelineMaxEntries ?? DEFAULT_TIMELINE_MAX_ENTRIES,
                     )}
-                  </SettingLabel>
+                    placeholder={String(DEFAULT_TIMELINE_MAX_ENTRIES)}
+                    onCommit={(value) => {
+                      const parsed = parseTimelineMaxEntries(value)
+                      return "error" in parsed
+                        ? parsed.error
+                        : saveGeneral({ timelineMaxEntries: parsed.value })
+                    }}
+                  />
                 </box>
                 <box id="settings-active-environment">
-                  <SettingLabel
+                  <SettingsField
                     title="Active environment"
                     description="Used for variable substitution when sending requests."
-                    active={focus === "settings-content" && contentIndex === 3}
+                    {...row(3)}
                   >
                     <Select
+                      {...selectProps(3)}
                       items={envNames.map((name) => ({
                         id: name,
                         label: name,
@@ -1414,35 +1175,29 @@ export function SettingsView({
                           ? "No environments"
                           : "Select environment"
                       }
-                      fitContent
                       interactive={envNames.length > 0}
-                      focused={
-                        focus === "settings-content" && contentIndex === 3
-                      }
-                      onActivate={() => activateCollectionGeneralField(3)}
-                      onOpenChange={setSelectOpen}
                       onChange={onEnvironmentChange}
                     />
-                  </SettingLabel>
+                  </SettingsField>
                 </box>
                 <box id="settings-cookies-enabled">
-                  <SettingLabel
+                  <SettingsField
                     title="Cookie jar"
                     description="Capture Set-Cookie responses and send them back to matching hosts. Toggle off to disable per collection."
                     active={focus === "settings-content" && contentIndex === 4}
                     onMouseDown={() => {
+                      selectRow(4)
                       onCollectionSettingsChange({
                         cookies: { enabled: !cookiesEnabled },
                       })
-                      onPaneFocus("settings-content")
                     }}
                   >
                     <Checkbox checked={cookiesEnabled} theme={theme} />
-                  </SettingLabel>
+                  </SettingsField>
                 </box>
                 {(["setup", "teardown"] as const).map((stage, index) => (
                   <box key={stage} id={`settings-hook-${stage}`}>
-                    <SettingLabel
+                    <SettingsField
                       title={
                         stage === "setup" ? "Setup request" : "Teardown request"
                       }
@@ -1451,12 +1206,10 @@ export function SettingsView({
                           ? "Run before selected requests, once per data row."
                           : "Run after selected requests, including failures. Cancellation skips cleanup."
                       }
-                      active={
-                        focus === "settings-content" &&
-                        contentIndex === index + 5
-                      }
+                      {...row(index + 5)}
                     >
                       <Select
+                        {...selectProps(index + 5)}
                         items={[
                           { id: "", label: "None" },
                           ...hookRequests
@@ -1474,15 +1227,6 @@ export function SettingsView({
                         ]}
                         value={collectionHooks?.[stage] ?? ""}
                         placeholder="None"
-                        fitContent
-                        focused={
-                          focus === "settings-content" &&
-                          contentIndex === index + 5
-                        }
-                        onActivate={() =>
-                          activateCollectionGeneralField(index + 5)
-                        }
-                        onOpenChange={setSelectOpen}
                         onChange={(id) =>
                           onCollectionSettingsChange({
                             hooks: {
@@ -1492,7 +1236,7 @@ export function SettingsView({
                           })
                         }
                       />
-                    </SettingLabel>
+                    </SettingsField>
                   </box>
                 ))}
               </>
@@ -1560,58 +1304,12 @@ function ScopeButton({
   )
 }
 
-function SettingLabel({
-  id,
-  title,
-  description,
-  active = false,
-  alignItems,
-  stacked = false,
-  onMouseDown,
-  children,
-}: {
-  id?: string
-  title: string
-  description: string
-  active?: boolean
-  alignItems?: "center" | "flex-start"
-  stacked?: boolean
-  onMouseDown?: () => void
-  children?: ReactNode
-}) {
-  return (
-    <SettingsField
-      id={id}
-      title={title}
-      description={description}
-      active={active}
-      alignItems={alignItems}
-      stacked={stacked}
-      onMouseDown={onMouseDown}
-    >
-      {children}
-    </SettingsField>
-  )
-}
-
-function SettingsSectionHeader({
-  title,
-  description,
-}: {
-  title: string
-  description: string
-}) {
+function SettingsSectionHeader({ description }: { description: string }) {
   const theme = useTheme()
   return (
-    <box
-      id="settings-section-header"
-      style={{ flexDirection: "column", gap: 0 }}
-    >
-      <text fg={theme.text}>{title}</text>
-      <text fg={theme.textMuted} wrapMode="word">
-        {description}
-      </text>
-    </box>
+    <text id="settings-section-header" fg={theme.textMuted} wrapMode="word">
+      {description}
+    </text>
   )
 }
 

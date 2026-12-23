@@ -229,7 +229,7 @@ export function AuthEditor({
               <text
                 fg={theme.textMuted}
                 wrapMode="word"
-                style={{ paddingLeft: 1 }}
+                style={{ paddingLeft: 2 }}
               >
                 {definition.description}
               </text>

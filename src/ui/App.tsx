@@ -35,6 +35,7 @@ import type {
   ScriptFields,
 } from "../schema"
 import type { SystemProxySettings } from "../proxy"
+import { activeSettingsEdit } from "./settings/SettingsTextField"
 import { resolveCollectionRegistration } from "./settings/collectionRegistry"
 import {
   queueCollectionSettingsReload,
@@ -1018,6 +1019,8 @@ export function App({
 
       switchingRef.current = true
       try {
+        // Save an open Settings edit while this collection is still active.
+        activeSettingsEdit.commit?.()
         try {
           const s = await stat(normalized)
           if (!s.isDirectory()) {

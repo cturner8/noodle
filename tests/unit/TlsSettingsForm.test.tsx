@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
 import { RGBA, type BoxRenderable } from "@opentui/core"
 import { KeymapProvider } from "@opentui/keymap/react"
+import { MouseButtons } from "@opentui/core/testing"
 import { act, useState } from "react"
 import { createTestRender } from "../testRender"
 import type { CollectionTlsSettings } from "../../src/schema"
@@ -84,7 +85,7 @@ describe("TlsSettingsForm", () => {
     expect(frame).toContain("CA bundle (optional)")
     expect(frame).toContain("Port (optional)")
     expect(frame).toContain("Passphrase (optional)")
-    expect(frame).toContain("Optional. Add a certificate and private-key pair")
+    expect(frame).toContain("Add a certificate and private-key pair")
     expect(frame).toContain("api.example.com")
     expect(frame).toContain("Certificate chain")
     expect(frame).toContain("Private key")
@@ -100,7 +101,7 @@ describe("TlsSettingsForm", () => {
       row.includes("Client certificates"),
     )
     expect(rows[clientCertificatesRow + 1]).toContain(
-      "Optional. Add a certificate and private-key pair",
+      "Add a certificate and private-key pair",
     )
     expect(frame.match(/\+ Add client certificate/g)).toHaveLength(2)
     expect(
@@ -223,7 +224,7 @@ describe("TlsSettingsForm", () => {
       { width: 80, height: 16 },
     )
     await renderOnce()
-    expect(captureCharFrame()).toContain("[x] Verify TLS certificates")
+    expect(captureCharFrame()).toContain("Verify TLS certificates: [x]")
     await act(async () => host.press("space"))
     expect(changes).toEqual([{ verify: false }])
     cleanup()
@@ -287,12 +288,13 @@ describe("TlsSettingsForm", () => {
     for (let index = 0; index < 8; index++) {
       await act(async () => host.press("down"))
     }
+    await act(async () => host.press("return"))
     await act(async () => mockInput.typeText("literal-secret"))
     await renderOnce()
     expect(captureCharFrame()).toContain("literal-secret")
     expect(changes).toEqual([])
 
-    await act(async () => host.press("down"))
+    await act(async () => host.press("tab"))
     await renderOnce()
     expect(changes).toEqual(["literal-secret"])
     expect(captureCharFrame()).not.toContain("literal-secret")
@@ -343,6 +345,7 @@ describe("TlsSettingsForm", () => {
     for (let index = 0; index < 8; index++) {
       await act(async () => host.press("down"))
     }
+    await act(async () => host.press("return"))
     for (let index = 0; index < 10; index++) {
       await act(async () => mockInput.pressBackspace())
     }
@@ -350,11 +353,13 @@ describe("TlsSettingsForm", () => {
     await renderOnce()
     expect(captureCharFrame()).toContain("new-secret")
 
-    await act(async () => host.press("down"))
+    await act(async () => host.press("tab"))
     await renderOnce()
     expect(captureCharFrame()).toContain("******")
     expect(captureCharFrame()).not.toContain("new-secret")
+    expect(captureCharFrame()).toContain("Could not save")
     await act(async () => host.press("up"))
+    await act(async () => host.press("return"))
     await renderOnce()
     expect(captureCharFrame()).toContain("old-secret")
     cleanup()
@@ -396,6 +401,7 @@ describe("TlsSettingsForm", () => {
     for (let index = 0; index < 8; index++) {
       await act(async () => host.press("down"))
     }
+    await act(async () => host.press("return"))
     await renderOnce()
     expect(captureCharFrame()).toContain("old-secret")
     await act(async () => mockInput.typeText("edited"))
@@ -445,12 +451,105 @@ describe("TlsSettingsForm", () => {
     for (let index = 0; index < 8; index++) {
       await act(async () => host.press("down"))
     }
+    await act(async () => host.press("return"))
     for (let index = 0; index < 6; index++) {
       await act(async () => mockInput.pressBackspace())
     }
-    await act(async () => host.press("down"))
+    await act(async () => host.press("tab"))
     await renderOnce()
     expect(commits).toEqual([""])
     cleanup()
   })
+
+  it("reports an invalid port and keeps the draft open", async () => {
+    const { keymap, host, cleanup } = setupKeymap()
+    const changes: CollectionTlsSettings[] = []
+    const { renderOnce, captureCharFrame, mockInput } = await testRender(
+      <KeymapProvider keymap={keymap}>
+        <ThemeProvider activeIndex={0} previewIndex={null}>
+          <TlsSettingsForm
+            focused
+            insecure={false}
+            collectionDir="/tmp/collection"
+            settings={{
+              clientCertificates: [
+                { host: "api.test", certFile: "c.pem", keyFile: "k.pem" },
+              ],
+            }}
+            onChange={(next) => {
+              changes.push(next)
+              return true
+            }}
+            onExit={() => {}}
+          />
+        </ThemeProvider>
+      </KeymapProvider>,
+      { width: 90, height: 34 },
+    )
+    for (let index = 0; index < 5; index++) {
+      await act(async () => host.press("down"))
+    }
+    await act(async () => host.press("return"))
+    await act(async () => mockInput.typeText("70000"))
+    await act(async () => host.press("tab"))
+    await renderOnce()
+    expect(captureCharFrame()).toContain("Port (optional): 70000")
+    expect(captureCharFrame()).toContain(
+      "Port must be a number from 1 to 65535.",
+    )
+    expect(changes).toEqual([])
+    cleanup()
+  })
+
+  it.each([
+    { edited: 0, saved: [] },
+    { edited: 1, saved: ["b.testX"] },
+  ])(
+    "settles a draft in certificate $edited before removing the first",
+    async ({ edited, saved }) => {
+      const { keymap, host, cleanup } = setupKeymap()
+      const calls: string[] = []
+      const { renderOnce, renderer, mockInput, mockMouse } = await testRender(
+        <KeymapProvider keymap={keymap}>
+          <ThemeProvider activeIndex={0} previewIndex={null}>
+            <TlsSettingsForm
+              focused
+              insecure={false}
+              collectionDir="/tmp/collection"
+              settings={{
+                clientCertificates: ["a.test", "b.test"].map((host) => ({
+                  host,
+                  certFile: "c.pem",
+                  keyFile: "k.pem",
+                })),
+              }}
+              onChange={(next) => {
+                calls.push(next.clientCertificates![edited]!.host)
+                return true
+              }}
+              onRemoveProfile={async (index) => {
+                calls.push(`remove ${index}`)
+                return true
+              }}
+              onExit={() => {}}
+            />
+          </ThemeProvider>
+        </KeymapProvider>,
+        { width: 90, height: 44 },
+      )
+      for (let index = 0; index < 4 + edited * 7; index++) {
+        await act(async () => host.press("down"))
+      }
+      await act(async () => host.press("return"))
+      await act(async () => mockInput.typeText("X"))
+      await renderOnce()
+      const remove = renderer.root.findDescendantById("settings-tls-remove-0")!
+      await act(async () =>
+        mockMouse.click(remove.screenX + 4, remove.screenY, MouseButtons.LEFT),
+      )
+      await renderOnce()
+      expect(calls).toEqual([...saved, "remove 0"])
+      cleanup()
+    },
+  )
 })

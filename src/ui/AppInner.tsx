@@ -40,6 +40,7 @@ import { CookieJarView } from "./cookie-jar/CookieJarView"
 import { CollectionRunnerView } from "./CollectionRunnerView"
 import {
   SettingsView,
+  type SettingsEditing,
   type CollectionSettingsCategory,
   type GlobalSettingsCategory,
   type SettingsCategory,
@@ -1344,6 +1345,8 @@ export function AppInner({
       ? globalSettingsCategory
       : collectionSettingsCategory
 
+  const [settingsEditing, setSettingsEditing] = useState<SettingsEditing>(false)
+
   const openScript = useCallback(
     (source: ActiveScriptSource) => {
       void openScriptInEditor(externalEditor, collectionDir, source)
@@ -1403,6 +1406,7 @@ export function AppInner({
         responseBodyView,
         responseFileSaved: !!responseFileActions.savedPath,
         settingsCategory,
+        settingsEditing,
         runnerPhase: runner.phase,
         runnerStopping: runner.stopping,
         keybinds,
@@ -1423,6 +1427,7 @@ export function AppInner({
       responseBodyView,
       responseFileActions.savedPath,
       settingsCategory,
+      settingsEditing,
       runner.phase,
       runner.stopping,
       keybinds,
@@ -2367,6 +2372,7 @@ export function AppInner({
             onCollectionsChange={onCollectionsChange}
             onCollectionUnregister={overlays.setCollectionUnregisterPending}
             onRegisterCollection={onRegisterCollection}
+            onEditingChange={setSettingsEditing}
           />
         ) : null}
         <AppOverlays

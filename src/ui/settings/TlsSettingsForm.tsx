@@ -1,12 +1,6 @@
 import { MouseButton } from "@opentui/core"
 import { useKeymap } from "@opentui/keymap/react"
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react"
+import { useCallback, useEffect, useState } from "react"
 import type {
   ClientCertificateProfile,
   CollectionTlsSettings,
@@ -14,10 +8,9 @@ import type {
 import { isValidTlsHost } from "../../tls"
 import { Checkbox } from "../Checkbox"
 import { LeftBar } from "../borders"
-import { VarInput } from "../VarInput"
 import { useTheme } from "../theme"
 import { SettingsField } from "./SettingsField"
-import { SecretInput } from "./SecretInput"
+import { activeSettingsEdit, SettingsTextField } from "./SettingsTextField"
 
 const PROFILE_FIELD_COUNT = 7
 const ADD_PROFILE_FIELD = 2
@@ -33,7 +26,9 @@ export function TlsSettingsForm({
   onPassphraseChange,
   onRemoveProfile,
   onExit,
-  onTextInputFocusChange,
+  onFocus,
+  onFieldFocus,
+  onEditingChange,
 }: {
   settings?: CollectionTlsSettings
   passphrases?: Record<string, string>
@@ -44,12 +39,15 @@ export function TlsSettingsForm({
   onPassphraseChange?: (index: number, value: string) => Promise<boolean>
   onRemoveProfile?: (index: number) => Promise<boolean>
   onExit: () => void
-  onTextInputFocusChange?: (focused: boolean) => void
+  onFocus?: () => void
+  onFieldFocus?: (id: string) => void
+  onEditingChange?: (editing: boolean) => void
 }) {
   const theme = useTheme()
   const keymap = useKeymap()
   const profiles = settings?.clientCertificates ?? []
   const [field, setField] = useState(0)
+  const [editing, setEditing] = useState(false)
   const fieldCount =
     profiles.length === 0
       ? ADD_PROFILE_FIELD + 1
@@ -59,17 +57,23 @@ export function TlsSettingsForm({
     setField((current) => Math.min(current, fieldCount - 1))
   }, [fieldCount])
 
-  const isTextField = useMemo(() => {
-    if (field === 1) return true
-    if (field < PROFILE_START_FIELD || field === fieldCount - 1) return false
-    const offset = (field - PROFILE_START_FIELD) % PROFILE_FIELD_COUNT
-    return offset >= 1 && offset <= 5
-  }, [field, fieldCount])
-
   useEffect(() => {
-    onTextInputFocusChange?.(focused && isTextField)
-    return () => onTextInputFocusChange?.(false)
-  }, [focused, isTextField, onTextInputFocusChange])
+    if (focused) onFieldFocus?.(tlsFieldId(field, fieldCount))
+  }, [field, fieldCount, focused, onFieldFocus])
+
+  const selectField = (next: number) => {
+    setField(next)
+    onFocus?.()
+  }
+  const textField = (index: number) => ({
+    id: tlsFieldId(index, fieldCount),
+    active: focused && field === index,
+    onFocus: () => selectField(index),
+    onEditingChange: (next: boolean) => {
+      setEditing(next)
+      onEditingChange?.(next)
+    },
+  })
 
   const save = useCallback(
     (patch: Partial<CollectionTlsSettings>) =>
@@ -108,10 +112,17 @@ export function TlsSettingsForm({
 
   const removeProfile = useCallback(
     (index: number) => {
+      // Rows shift after a removal, so settle an open draft first.
+      const editedProfile = Math.floor(
+        (field - PROFILE_START_FIELD) / PROFILE_FIELD_COUNT,
+      )
+      if (editedProfile === index || activeSettingsEdit.commit?.() === false) {
+        activeSettingsEdit.discard?.()
+      }
       if (onRemoveProfile) void onRemoveProfile(index)
       else save({ clientCertificates: profiles.filter((_, i) => i !== index) })
     },
-    [onRemoveProfile, profiles, save],
+    [field, onRemoveProfile, profiles, save],
   )
 
   useEffect(() => {
@@ -121,12 +132,7 @@ export function TlsSettingsForm({
       (ctx) => {
         if (keymap.getData("app.overlay") !== "none") return
         const event = ctx.event
-        if (event.name === "escape") {
-          event.preventDefault()
-          event.stopPropagation()
-          onExit()
-          return
-        }
+        if (editing && event.name !== "tab") return
         if (["up", "down", "home", "end"].includes(event.name)) {
           event.preventDefault()
           event.stopPropagation()
@@ -196,6 +202,7 @@ export function TlsSettingsForm({
     return dispose
   }, [
     addProfile,
+    editing,
     field,
     fieldCount,
     focused,
@@ -216,56 +223,42 @@ export function TlsSettingsForm({
           settings still apply next time.
         </text>
       )}
-      <FieldLabel
+      <SettingsField
         id="settings-tls-verify"
-        title="TLS certificates"
+        title="Verify TLS certificates"
         description="Reject servers whose certificate or hostname cannot be verified."
         active={focused && field === 0}
         onMouseDown={() => {
-          setField(0)
+          selectField(0)
           save({ verify: !(settings?.verify ?? true) })
         }}
       >
         <Checkbox checked={settings?.verify ?? true} theme={theme} />
-        <text fg={focused && field === 0 ? theme.primary : theme.text}>
-          Verify TLS certificates
-        </text>
-      </FieldLabel>
-      <FieldLabel
-        id="settings-tls-ca-bundle"
+      </SettingsField>
+      <SettingsTextField
+        {...textField(1)}
         title="CA bundle (optional)"
-        description="Optional. PEM bundle that replaces the default trusted roots. Relative paths resolve from the collection."
-        active={focused && field === 1}
-      >
-        <VarInput
-          value={settings?.caBundle ?? ""}
-          env={null}
-          isEditing
-          isFocused={focused && field === 1}
-          onChange={(value) => save({ caBundle: value || undefined })}
-          onFocus={() => setField(1)}
-          pathCompletion={{ kind: "file", relativeRoot: collectionDir }}
-          placeholder="./certs/internal-roots.pem"
-          backgroundColor="transparent"
-          focusedBackgroundColor="transparent"
-          style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
-        />
-      </FieldLabel>
+        description="PEM bundle that replaces the default trusted roots. Relative paths resolve from the collection."
+        value={settings?.caBundle}
+        pathCompletion={{ kind: "file", relativeRoot: collectionDir }}
+        placeholder="./certs/internal-roots.pem"
+        onCommit={(value) => save({ caBundle: value || undefined })}
+      />
 
       <box style={{ flexDirection: "column", gap: 0 }}>
         <text fg={theme.text} attributes={1}>
           Client certificates ({profiles.length})
         </text>
         <text fg={theme.textMuted} wrapMode="word">
-          Optional. Add a certificate and private-key pair per host and port;
-          the first enabled match wins.
+          Add a certificate and private-key pair per host and port; the first
+          enabled match wins.
         </text>
       </box>
       <AddCertificateButton
         id="settings-tls-add-top"
         active={focused && field === ADD_PROFILE_FIELD}
         onClick={() => {
-          setField(ADD_PROFILE_FIELD)
+          selectField(ADD_PROFILE_FIELD)
           addProfile()
         }}
       />
@@ -303,8 +296,9 @@ export function TlsSettingsForm({
               }
               border={false}
               active={focused && field === base}
+              id={tlsFieldId(base, fieldCount)}
               onMouseDown={() => {
-                setField(base)
+                selectField(base)
                 if (complete || profile.enabled !== false) {
                   updateProfile(index, { enabled: profile.enabled === false })
                 }
@@ -317,76 +311,71 @@ export function TlsSettingsForm({
                 {profile.enabled !== false ? " enabled" : " disabled"}
               </text>
             </SettingsField>
-            <TextInput
+            <SettingsTextField
+              {...textField(base + 1)}
               title="Host"
               description="Required. Bare hostname matched exactly for this certificate."
               border={false}
               value={profile.host}
               placeholder="api.internal.example"
-              focused={focused && field === base + 1}
-              onFocus={() => setField(base + 1)}
-              onChange={(host) => updateProfile(index, { host })}
+              onCommit={(host) => updateProfile(index, { host })}
             />
-            <TextInput
+            <SettingsTextField
+              {...textField(base + 2)}
               title="Port (optional)"
-              description="Optional. Port matched with the host; blank uses 443."
+              description="Port matched with the host; blank uses 443."
               border={false}
               value={profile.port === undefined ? "" : String(profile.port)}
               placeholder="443"
-              focused={focused && field === base + 2}
-              onFocus={() => setField(base + 2)}
-              onChange={(value) => {
-                if (value === "") updateProfile(index, { port: undefined })
-                else if (/^\d+$/.test(value)) {
-                  const port = Number(value)
-                  if (port >= 1 && port <= 65535) updateProfile(index, { port })
-                }
+              onCommit={(value) => {
+                if (value === "")
+                  return updateProfile(index, { port: undefined })
+                const port = /^\d+$/.test(value) ? Number(value) : 0
+                return port >= 1 && port <= 65535
+                  ? updateProfile(index, { port })
+                  : "Port must be a number from 1 to 65535."
               }}
             />
-            <PathInput
+            <SettingsTextField
+              {...textField(base + 3)}
               title="Certificate chain"
               description="Required. PEM certificate chain used for client authentication."
               border={false}
               value={profile.certFile}
+              pathCompletion={{ kind: "file", relativeRoot: collectionDir }}
               placeholder="./certs/client-chain.pem"
-              focused={focused && field === base + 3}
-              collectionDir={collectionDir}
-              onFocus={() => setField(base + 3)}
-              onChange={(certFile) => updateProfile(index, { certFile })}
+              onCommit={(certFile) => updateProfile(index, { certFile })}
             />
-            <PathInput
+            <SettingsTextField
+              {...textField(base + 4)}
               title="Private key"
               description="Required. Private key paired with the certificate chain."
               border={false}
               value={profile.keyFile}
+              pathCompletion={{ kind: "file", relativeRoot: collectionDir }}
               placeholder="./certs/client-key.pem"
-              focused={focused && field === base + 4}
-              collectionDir={collectionDir}
-              onFocus={() => setField(base + 4)}
-              onChange={(keyFile) => updateProfile(index, { keyFile })}
+              onCommit={(keyFile) => updateProfile(index, { keyFile })}
             />
-            <PassphraseInput
+            <SettingsTextField
+              {...textField(base + 5)}
               title="Passphrase (optional)"
-              description="Stored securely and revealed only while focused."
+              description="Stored securely and revealed only while editing."
               border={false}
+              secret
               value={
                 profile.secretId ? passphrases[profile.secretId] : undefined
               }
               hasValue={Boolean(profile.secretId)}
-              placeholder="optional"
-              focused={focused && field === base + 5}
-              onFocus={() => setField(base + 5)}
+              placeholder="passphrase"
               onCommit={(passphrase) =>
-                onPassphraseChange
-                  ? onPassphraseChange(index, passphrase)
-                  : Promise.resolve(false)
+                onPassphraseChange?.(index, passphrase) ?? false
               }
             />
             <RemoveCertificateButton
               id={`settings-tls-remove-${index}`}
               active={focused && field === base + 6}
               onClick={() => {
-                setField(base + 6)
+                selectField(base + 6)
                 removeProfile(index)
               }}
             />
@@ -398,7 +387,7 @@ export function TlsSettingsForm({
           id="settings-tls-add-bottom"
           active={focused && field === fieldCount - 1}
           onClick={() => {
-            setField(fieldCount - 1)
+            selectField(fieldCount - 1)
             addProfile()
           }}
         />
@@ -407,48 +396,16 @@ export function TlsSettingsForm({
   )
 }
 
-function PassphraseInput({
-  title,
-  description,
-  border,
-  value,
-  hasValue,
-  placeholder,
-  focused,
-  onFocus,
-  onCommit,
-}: {
-  title: string
-  description: string
-  border: boolean
-  value?: string
-  hasValue?: boolean
-  placeholder: string
-  focused: boolean
-  onFocus: () => void
-  onCommit: (value: string) => Promise<boolean>
-}) {
-  const [error, setError] = useState<string>()
-
-  return (
-    <SettingsField
-      title={title}
-      description={description}
-      error={error}
-      border={border}
-      active={focused}
-    >
-      <SecretInput
-        value={value}
-        hasValue={hasValue}
-        focused={focused}
-        onFocus={onFocus}
-        onCommit={onCommit}
-        onError={setError}
-        placeholder={placeholder}
-      />
-    </SettingsField>
-  )
+function tlsFieldId(field: number, fieldCount: number): string {
+  if (field === 0) return "settings-tls-verify"
+  if (field === 1) return "settings-tls-ca-bundle"
+  if (field === ADD_PROFILE_FIELD) return "settings-tls-add-top"
+  if (field === fieldCount - 1) return "settings-tls-add-bottom"
+  const index = Math.floor((field - PROFILE_START_FIELD) / PROFILE_FIELD_COUNT)
+  const offset = (field - PROFILE_START_FIELD) % PROFILE_FIELD_COUNT
+  return offset === PROFILE_FIELD_COUNT - 1
+    ? `settings-tls-remove-${index}`
+    : `settings-tls-${index}-${offset}`
 }
 
 function AddCertificateButton({
@@ -471,6 +428,7 @@ function AddCertificateButton({
       style={{
         width: "100%",
         minWidth: 0,
+        paddingLeft: 1,
         backgroundColor:
           active || hovered ? theme.backgroundElement : undefined,
       }}
@@ -507,6 +465,7 @@ function RemoveCertificateButton({
       style={{
         width: "100%",
         minWidth: 0,
+        paddingLeft: 1,
         backgroundColor: emphasized ? theme.backgroundElement : undefined,
       }}
       onMouseDown={(event) => {
@@ -519,139 +478,5 @@ function RemoveCertificateButton({
     >
       <text fg={theme.error}>Remove certificate</text>
     </box>
-  )
-}
-
-function FieldLabel({
-  id,
-  title,
-  description,
-  active,
-  onMouseDown,
-  children,
-}: {
-  id?: string
-  title: string
-  description: string
-  active?: boolean
-  onMouseDown?: () => void
-  children: ReactNode
-}) {
-  return (
-    <SettingsField
-      id={id}
-      title={title}
-      description={description}
-      active={active}
-      onMouseDown={onMouseDown}
-    >
-      {children}
-    </SettingsField>
-  )
-}
-
-function TextInput({
-  title,
-  description,
-  border = true,
-  value,
-  placeholder,
-  focused,
-  onFocus,
-  onChange,
-}: {
-  title: string
-  description?: string
-  border?: boolean
-  value: string
-  placeholder: string
-  focused: boolean
-  onFocus: () => void
-  onChange: (value: string) => void
-}) {
-  const theme = useTheme()
-  return (
-    <SettingsField
-      title={title}
-      description={description}
-      border={border}
-      active={focused}
-    >
-      <box
-        style={{
-          flexGrow: 1,
-          minWidth: 0,
-          height: 1,
-          overflow: "hidden",
-        }}
-        onMouseDown={onFocus}
-      >
-        <input
-          value={value}
-          placeholder={placeholder}
-          focused={focused}
-          onInput={onChange}
-          backgroundColor="transparent"
-          focusedBackgroundColor="transparent"
-          textColor={theme.text}
-          cursorColor={theme.primary}
-          placeholderColor={theme.textMuted}
-          paddingX={0}
-          style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
-        />
-      </box>
-    </SettingsField>
-  )
-}
-
-function PathInput({
-  title,
-  description,
-  border = true,
-  value,
-  placeholder,
-  focused,
-  collectionDir,
-  pathCompletion = true,
-  onFocus,
-  onChange,
-}: {
-  title: string
-  description?: string
-  border?: boolean
-  value: string
-  placeholder: string
-  focused: boolean
-  collectionDir: string
-  pathCompletion?: boolean
-  onFocus: () => void
-  onChange: (value: string) => void
-}) {
-  return (
-    <SettingsField
-      title={title}
-      description={description}
-      border={border}
-      active={focused}
-    >
-      <VarInput
-        value={value}
-        env={null}
-        isEditing
-        isFocused={focused}
-        onChange={onChange}
-        onFocus={onFocus}
-        pathCompletion={
-          pathCompletion
-            ? { kind: "file", relativeRoot: collectionDir }
-            : undefined
-        }
-        placeholder={placeholder}
-        backgroundColor="transparent"
-        focusedBackgroundColor="transparent"
-        paddingX={0}
-        style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
-      />
-    </SettingsField>
   )
 }
