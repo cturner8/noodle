@@ -104,10 +104,10 @@ export function SettingsTextField({
       if (result !== true) {
         const save = ++saveRef.current
         const failed = (message: string) => {
+          if (saveRef.current !== save) return
           // A field reopened on the unsaved value must still be able to save it.
           if (startRef.current === next) startRef.current = null
-          if (saveRef.current === save)
-            setCommitError((current) => current ?? message)
+          setCommitError((current) => current ?? message)
         }
         void result.then(
           (saved) => {

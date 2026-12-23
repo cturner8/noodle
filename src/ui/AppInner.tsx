@@ -1,3 +1,4 @@
+import { createProxyCredentialQueue } from "./settings/ProxySettingsForm"
 import { responseView } from "./sendState"
 import { resolveRunnerSource, type RunnerSourceTarget } from "./runnerSource"
 import type { ScriptField } from "../scriptAuthoring"
@@ -1345,6 +1346,10 @@ export function AppInner({
       ? globalSettingsCategory
       : collectionSettingsCategory
 
+  const [proxyCredentialQueues] = useState(() => ({
+    app: createProxyCredentialQueue(),
+    collection: createProxyCredentialQueue(),
+  }))
   const [settingsEditing, setSettingsEditing] = useState<SettingsEditing>(false)
 
   const openScript = useCallback(
@@ -2373,6 +2378,7 @@ export function AppInner({
             onCollectionUnregister={overlays.setCollectionUnregisterPending}
             onRegisterCollection={onRegisterCollection}
             onEditingChange={setSettingsEditing}
+            proxyCredentialQueues={proxyCredentialQueues}
           />
         ) : null}
         <AppOverlays

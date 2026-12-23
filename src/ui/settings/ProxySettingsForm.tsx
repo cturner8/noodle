@@ -106,10 +106,24 @@ function valuesFor(
   }
 }
 
+/** Credential saves in order. Owned outside the form, which can remount. */
+export interface ProxyCredentialQueue {
+  chain: Promise<void>
+  pending: number
+  saved: ProxyCredentials
+}
+
+export const createProxyCredentialQueue = (): ProxyCredentialQueue => ({
+  chain: Promise.resolve(),
+  pending: 0,
+  saved: {},
+})
+
 export function ProxySettingsForm({
   scope,
   proxy,
   credentials = {},
+  credentialQueue,
   focused,
   noProxy = false,
   onChange,
@@ -123,6 +137,7 @@ export function ProxySettingsForm({
   scope: "app" | "collection"
   proxy?: AppProxySettings | CollectionProxySettings
   credentials?: ProxyCredentials
+  credentialQueue?: ProxyCredentialQueue
   focused: boolean
   noProxy?: boolean
   onChange: (proxy: AppProxySettings | CollectionProxySettings) => boolean
@@ -147,9 +162,8 @@ export function ProxySettingsForm({
   const [editing, setEditing] = useState(false)
   const [selectOpen, setSelectOpen] = useState(false)
   const lastPublishedRef = useRef<string | null>(null)
-  const savedCredentialsRef = useRef(credentials)
-  const credentialSaveChainRef = useRef<Promise<void>>(Promise.resolve())
-  const pendingCredentialSavesRef = useRef(0)
+  const [ownQueue] = useState(createProxyCredentialQueue)
+  const queue = credentialQueue ?? ownQueue
   const disablingAuthRef = useRef(false)
   const proxyFingerprint = `${scope}:${JSON.stringify(proxy)}`
   const proxyRef = useRef(proxy)
@@ -157,10 +171,10 @@ export function ProxySettingsForm({
   const credentialFingerprint = JSON.stringify(credentials)
 
   useEffect(() => {
-    if (pendingCredentialSavesRef.current === 0) {
-      savedCredentialsRef.current = credentials
+    if (queue.pending === 0) {
+      queue.saved = credentials
     }
-  }, [credentialFingerprint, credentials])
+  }, [credentialFingerprint, credentials, queue])
 
   useEffect(() => {
     if (lastPublishedRef.current === proxyFingerprint) return
@@ -252,7 +266,15 @@ export function ProxySettingsForm({
       const next = { ...current, ...patch }
       valuesRef.current = next
       setValues(next)
-      const result = persist ? publish(next) : true
+      let result = persist ? publish(next) : true
+      if (field === "port" && typeof result === "string") {
+        // A missing hostname is reported first, so check the port on its own.
+        const port = buildStructuredProxyTemplate({
+          ...next.fields,
+          hostname: "localhost",
+        })
+        if ("error" in port) result = port.error
+      }
       // An error in another field must not block this one.
       const rejected =
         typeof result === "string" &&
@@ -271,24 +293,24 @@ export function ProxySettingsForm({
 
   const saveCredentials = useCallback(
     (patch: Partial<ProxyCredentials>) => {
-      pendingCredentialSavesRef.current++
-      const pending = credentialSaveChainRef.current.then(async () => {
-        const next = { ...savedCredentialsRef.current, ...patch }
+      queue.pending++
+      const pending = queue.chain.then(async () => {
+        const next = { ...queue.saved, ...patch }
         const saved = await onCredentialsChange(next)
-        if (saved) savedCredentialsRef.current = next
+        if (saved) queue.saved = next
         return saved
       })
-      credentialSaveChainRef.current = pending.then(
+      queue.chain = pending.then(
         () => {},
         () => {},
       )
       void pending.then(
-        () => pendingCredentialSavesRef.current--,
-        () => pendingCredentialSavesRef.current--,
+        () => queue.pending--,
+        () => queue.pending--,
       )
       return pending
     },
-    [onCredentialsChange],
+    [onCredentialsChange, queue],
   )
 
   const disableAuth = useCallback(async () => {
@@ -306,15 +328,15 @@ export function ProxySettingsForm({
     try {
       const stored = proxyRef.current
       if (
-        pendingCredentialSavesRef.current === 0 &&
+        queue.pending === 0 &&
         (stored?.mode !== "custom" || stored.auth !== true)
       ) {
         return true
       }
-      await credentialSaveChainRef.current
+      await queue.chain
       const saved = await onAuthDisable()
       if (saved) {
-        savedCredentialsRef.current = {}
+        queue.saved = {}
         return true
       }
       const latest = valuesRef.current
@@ -339,7 +361,7 @@ export function ProxySettingsForm({
     } finally {
       disablingAuthRef.current = false
     }
-  }, [onAuthDisable])
+  }, [onAuthDisable, queue])
 
   const switchEditor = useCallback(
     (editor: EditorMode) => {

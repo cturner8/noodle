@@ -66,6 +66,7 @@ import {
   type ExternalEditorId,
 } from "../externalEditor"
 
+import type { NoodleConfig } from "../config"
 import { getNoodleConfigDir } from "../userPath"
 
 const CONFIG_DIR = getNoodleConfigDir()
@@ -82,6 +83,16 @@ function sameCertificateProfile(
     left.secretId === right.secretId &&
     left.enabled === right.enabled
   )
+}
+
+// Read when the vault write ends, so a proxy edit made meanwhile is kept.
+function withProxyAuth(
+  config: NoodleConfig,
+  auth: true | undefined,
+): Partial<NoodleConfig> {
+  return config.proxy?.mode === "custom"
+    ? { proxy: { ...config.proxy, auth } }
+    : {}
 }
 
 function certificateProfileIndex(
@@ -495,28 +506,11 @@ export function App({
     [settingsPersistence],
   )
 
-  // Settings forms can unmount with a save pending, so order is kept here.
-  const appSecretChainRef = useRef<Promise<void>>(Promise.resolve())
-  const applyAppSecretTransaction = useCallback(
-    (...args: Parameters<typeof applySettingsSecretTransaction>) => {
-      const save = appSecretChainRef.current.then(() =>
-        applySettingsSecretTransaction(...args),
-      )
-      appSecretChainRef.current = save.catch(() => {})
-      return save
-    },
-    [],
-  )
-
   const handleAppProxyCredentialsChange = useCallback(
     async (credentials: ProxyCredentials) => {
       if (config.proxy?.mode !== "custom" || !credentials.username) return false
       try {
-        const proxy: AppProxySettings = {
-          ...config.proxy,
-          auth: true,
-        }
-        await applyAppSecretTransaction(
+        await applySettingsSecretTransaction(
           [
             {
               get: () => getAppSettingSecret("proxy:username"),
@@ -533,7 +527,10 @@ export function App({
           ],
           () => {
             if (
-              !updateGlobalConfig({ proxy }, "Failed to save proxy settings")
+              !updateGlobalConfig(
+                (prev) => withProxyAuth(prev, true),
+                "Failed to save proxy settings",
+              )
             ) {
               throw new Error("failed to persist proxy settings")
             }
@@ -549,7 +546,7 @@ export function App({
         return false
       }
     },
-    [applyAppSecretTransaction, config.proxy, updateGlobalConfig],
+    [config.proxy, updateGlobalConfig],
   )
 
   const handleCollectionProxyCredentialsChange = useCallback(
@@ -562,6 +559,11 @@ export function App({
       )
         return false
       const dir = activeCollectionDirRef.current
+      if (dir !== activeCollectionDir) {
+        // A queued edit must not land in the collection opened since.
+        showToast("Collection changed before credentials were saved", "error")
+        return false
+      }
       try {
         await persistCollectionSettingsTransaction(
           dir,
@@ -601,17 +603,13 @@ export function App({
         return false
       }
     },
-    [mode, persistCollectionSettingsTransaction],
+    [activeCollectionDir, mode, persistCollectionSettingsTransaction],
   )
 
   const handleProxyAuthDisable = useCallback(
     async (scope: "app" | "collection") => {
       const current = scope === "app" ? config.proxy : settingsRef.current.proxy
       if (current?.mode !== "custom") return false
-      const proxy = {
-        ...current,
-        auth: undefined,
-      }
       const dir = activeCollectionDirRef.current
       try {
         const names = ["proxy:username", "proxy:password"] as const
@@ -630,10 +628,10 @@ export function App({
               : deleteCollectionSettingSecret(dir, name),
         }))
         if (scope === "app") {
-          await applyAppSecretTransaction(mutations, () => {
+          await applySettingsSecretTransaction(mutations, () => {
             if (
               !updateGlobalConfig(
-                { proxy: proxy as AppProxySettings },
+                (prev) => withProxyAuth(prev, undefined),
                 "Failed to save proxy settings",
               )
             ) {
@@ -664,12 +662,7 @@ export function App({
         return false
       }
     },
-    [
-      applyAppSecretTransaction,
-      config.proxy,
-      persistCollectionSettingsTransaction,
-      updateGlobalConfig,
-    ],
+    [config.proxy, persistCollectionSettingsTransaction, updateGlobalConfig],
   )
 
   const handleTlsPassphraseChange = useCallback(

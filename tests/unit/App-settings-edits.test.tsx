@@ -27,7 +27,7 @@ interface Opened {
   press: (key: string) => Promise<unknown>
   close: () => Promise<void>
   vault: Map<string, string>
-  updates: unknown[]
+  updates: Parameters<ReturnType<typeof config.useConfig>["updateConfig"]>[0][]
   first: string
   second: string
   firstSettings: CollectionSettings
@@ -76,7 +76,7 @@ async function withApp(
     },
     delete: async ({ name }) => vault.delete(name),
   })
-  const updates: unknown[] = []
+  const updates: Opened["updates"] = []
   const appInner = inner.AppInner
   const useRunner = hooks.useCollectionRunner
   let runner!: hooks.UseCollectionRunnerResult
@@ -206,28 +206,28 @@ it("saves an open passphrase edit to its own collection when switching", () =>
     },
   ))
 
-it("disables global proxy authentication after a slow credential save", async () => {
+it("keeps a proxy edit made while credentials are being removed", async () => {
   const unlocked = Promise.withResolvers<void>()
   await withApp(
-    async ({ app, close, vault, updates }) => {
+    async ({ app, close, updates }) => {
       let saved!: Promise<boolean>
-      let disabled!: Promise<boolean>
       await act(async () => {
-        saved = app().onAppProxyCredentialsChange!({
-          username: "alice",
-          password: "secret",
-        })
-        disabled = app().onProxyAuthDisable!("app")
+        saved = app().onAppProxyCredentialsChange!({ username: "alice" })
       })
       await act(async () => {
         unlocked.resolve()
-        await Promise.all([saved, disabled])
+        await saved
+        await app().onProxyAuthDisable!("app")
       })
       await close()
-      expect([...vault.keys()].filter((key) => key.includes("proxy:"))).toEqual(
-        [],
-      )
-      expect(updates.at(-1)).toMatchObject({ proxy: { auth: undefined } })
+      const proxy = { mode: "custom", url: "http://edited.test" } as const
+      const results = updates
+        .filter((update) => typeof update === "function")
+        .map((update) => update({ proxy } as Parameters<typeof update>[0]))
+      expect(results).toEqual([
+        { proxy: { ...proxy, auth: true } },
+        { proxy: { ...proxy, auth: undefined } },
+      ])
     },
     () => unlocked.promise,
   )

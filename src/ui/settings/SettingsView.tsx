@@ -39,7 +39,10 @@ import { Select } from "../Select"
 import { Badge } from "../Badge"
 import { JumpBadge, JUMP_BADGE_TOP_INDENT } from "../JumpBadge"
 import { SIDEBAR_WIDTH } from "../Sidebar"
-import { ProxySettingsForm } from "./ProxySettingsForm"
+import {
+  ProxySettingsForm,
+  type ProxyCredentialQueue,
+} from "./ProxySettingsForm"
 import { SettingsField } from "./SettingsField"
 import { activeSettingsEdit, SettingsTextField } from "./SettingsTextField"
 import { TlsSettingsForm } from "./TlsSettingsForm"
@@ -176,6 +179,7 @@ export function SettingsView({
   onCollectionUnregister,
   onRegisterCollection,
   onEditingChange,
+  proxyCredentialQueues,
 }: {
   runLocked?: boolean
   scope: SettingsScope
@@ -256,6 +260,7 @@ export function SettingsView({
   onCollectionUnregister: (path: string) => void
   onRegisterCollection: (path: string) => string | null
   onEditingChange?: (editing: SettingsEditing) => void
+  proxyCredentialQueues?: Record<"app" | "collection", ProxyCredentialQueue>
 }) {
   const theme = useTheme()
   const contentLocked =
@@ -921,6 +926,11 @@ export function SettingsView({
                 <ProxySettingsForm
                   // An open draft must save to the scope it was typed in.
                   key={scope}
+                  credentialQueue={
+                    proxyCredentialQueues?.[
+                      scope === "global" ? "app" : "collection"
+                    ]
+                  }
                   scope={scope === "global" ? "app" : "collection"}
                   proxy={scope === "global" ? appProxy : collectionProxy}
                   credentials={
