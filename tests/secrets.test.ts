@@ -136,6 +136,221 @@ describe("secret storage", () => {
     expect(await getStoredSecret(root, "dev", "TOKEN")).toBeNull()
   })
 
+  it("retires superseded cleanup generations after deleting an account", async () => {
+    const root = await mkdtemp(
+      join(tmpdir(), "noodle-secret-cleanup-generations-write-"),
+    )
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await saveSettings(root, {
+      collectionId: "123e4567-e89b-42d3-a456-426614174000",
+      environment: "dev",
+    })
+    await env.saveEnvironment(join(root, ".environments"), {
+      name: "dev",
+      vars: {},
+    })
+    await setStoredSecret(root, "dev", "TOKEN", "stale")
+    await deferStoredSecretCleanup(root, "dev", "TOKEN", false)
+    await deferStoredSecretCleanup(root, "dev", "TOKEN", true)
+
+    await env.loadEnvironment(join(root, ".environments"), "dev")
+    expect(backend.values.size).toBe(0)
+
+    await secretSet("TOKEN", "fresh", "dev", root)
+    const reloaded = await env.loadEnvironment(
+      join(root, ".environments"),
+      "dev",
+    )
+    expect(reloaded.vars.TOKEN).toBe("fresh")
+  })
+
+  it("supersedes destination cleanup when a value is written first", async () => {
+    const root = await mkdtemp(
+      join(tmpdir(), "noodle-secret-cleanup-write-before-declaration-"),
+    )
+    const directory = join(root, ".environments")
+    const key = "NOODLE_CLEANUP_WRITE_BEFORE_DECLARATION_TEST"
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await saveSettings(root, {
+      collectionId: "123e4567-e89b-42d3-a456-426614174000",
+      environment: "dev",
+    })
+    await env.saveEnvironment(directory, {
+      name: "dev",
+      vars: {},
+    })
+    await setStoredSecret(root, "dev", key, "stale")
+    await deferStoredSecretCleanup(root, "dev", key, true)
+
+    await secretSet(key, "fresh", "dev", root)
+
+    const reloaded = await env.loadEnvironment(directory, "dev")
+    expect(reloaded.vars[key]).toBe("fresh")
+  })
+
+  it("restores the vault value when cleanup supersession cannot persist", async () => {
+    const root = await mkdtemp(
+      join(tmpdir(), "noodle-secret-cleanup-write-rollback-"),
+    )
+    const key = "NOODLE_CLEANUP_WRITE_ROLLBACK_TEST"
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await env.saveEnvironment(join(root, ".environments"), {
+      name: "dev",
+      vars: {},
+    })
+    await setStoredSecret(root, "dev", key, "stale")
+    await deferStoredSecretCleanup(root, "dev", key, true)
+    const cleanupFile = join(root, ".noodle", "secret-cleanup.json")
+    const realUnlink = fs.unlink
+    const unlink = spyOn(fs, "unlink").mockImplementation(async (path) => {
+      if (String(path) === cleanupFile) throw new Error("disk full")
+      return realUnlink(path)
+    })
+
+    try {
+      await expect(setStoredSecret(root, "dev", key, "fresh")).rejects.toThrow(
+        "disk full",
+      )
+    } finally {
+      unlink.mockRestore()
+    }
+
+    expect(await getStoredSecret(root, "dev", key)).toBe("stale")
+  })
+
+  it("restores superseded cleanup when environment publication fails", async () => {
+    const root = await mkdtemp(
+      join(tmpdir(), "noodle-secret-cleanup-environment-rollback-"),
+    )
+    const directory = join(root, ".environments")
+    const key = "NOODLE_CLEANUP_ENVIRONMENT_ROLLBACK_TEST"
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await saveSettings(root, {
+      collectionId: "123e4567-e89b-42d3-a456-426614174000",
+      environment: "dev",
+    })
+    await env.saveEnvironment(directory, {
+      name: "dev",
+      vars: {},
+    })
+    await setStoredSecret(root, "dev", key, "stale")
+    await deferStoredSecretCleanup(root, "dev", key, true)
+    const environmentFile = join(directory, "dev.env")
+    const realRename = fs.rename
+    const rename = spyOn(fs, "rename").mockImplementation(async (from, to) => {
+      if (String(to) === environmentFile) throw new Error("disk full")
+      return realRename(from, to)
+    })
+
+    try {
+      await expect(secretSet(key, "fresh", "dev", root)).rejects.toThrow(
+        "rename failed",
+      )
+    } finally {
+      rename.mockRestore()
+    }
+
+    expect(await getStoredSecret(root, "dev", key)).toBe("stale")
+    await env.saveEnvironment(directory, {
+      name: "dev",
+      vars: {},
+      secretVars: { [key]: "missing" },
+    })
+    expect(
+      (await env.loadEnvironment(directory, "dev")).secretVars?.[key],
+    ).toBe("missing")
+  })
+
+  it("drains removed secret cleanup without a declared-key lookup", async () => {
+    const root = await mkdtemp(join(tmpdir(), "noodle-secret-cleanup-orphan-"))
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await env.saveEnvironment(join(root, ".environments"), {
+      name: "dev",
+      vars: { PUBLIC: "visible" },
+    })
+    await setStoredSecret(root, "dev", "REMOVED_TOKEN", "stale")
+    await deferStoredSecretCleanup(root, "dev", "REMOVED_TOKEN")
+
+    expect(
+      (await env.loadEnvironment(join(root, ".environments"), "dev")).vars,
+    ).toEqual({
+      PUBLIC: "visible",
+    })
+    expect(backend.values.size).toBe(0)
+
+    await env.saveEnvironment(join(root, ".environments"), {
+      name: "dev",
+      vars: {},
+      secretVars: { REMOVED_TOKEN: "missing" },
+    })
+    const reloaded = await env.loadEnvironment(
+      join(root, ".environments"),
+      "dev",
+    )
+    expect(reloaded.vars.REMOVED_TOKEN).toBeUndefined()
+    expect(reloaded.secretVars?.REMOVED_TOKEN).toBe("missing")
+  })
+
+  it("retains cleanup when deletion is unavailable during a tolerant load", async () => {
+    const root = await mkdtemp(
+      join(tmpdir(), "noodle-secret-cleanup-unavailable-"),
+    )
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await env.saveEnvironment(join(root, ".environments"), {
+      name: "dev",
+      vars: {},
+    })
+    await setStoredSecret(root, "dev", "REMOVED_TOKEN", "stale")
+    await deferStoredSecretCleanup(root, "dev", "REMOVED_TOKEN")
+    setSecretBackendForTests({
+      ...backend,
+      async delete() {
+        throw new Error("backend unavailable")
+      },
+    })
+
+    const loaded = await env.loadEnvironment(
+      join(root, ".environments"),
+      "dev",
+      { secretReadError: "missing" },
+    )
+    expect(loaded.vars).toEqual({})
+    expect(backend.values.size).toBe(1)
+
+    setSecretBackendForTests(backend)
+    await env.loadEnvironment(join(root, ".environments"), "dev")
+    expect(backend.values.size).toBe(0)
+  })
+
+  it("recognizes valid marker whitespace before writing a new value", async () => {
+    const root = await mkdtemp(join(tmpdir(), "noodle-secret-cleanup-spacing-"))
+    const directory = join(root, ".environments")
+    const key = "NOODLE_CLEANUP_WHITESPACE_TEST"
+    await saveSettings(root, {
+      collectionId: "123e4567-e89b-42d3-a456-426614174000",
+      environment: "dev",
+    })
+    await mkdir(directory)
+    await writeFile(join(directory, "dev.env"), `# @secret   ${key}\n${key}=\n`)
+    const backend = memoryBackend()
+    setSecretBackendForTests(backend)
+    await setStoredSecret(root, "dev", key, "stale")
+    await deferStoredSecretCleanup(root, "dev", key, true)
+
+    await secretSet(key, "fresh", "dev", root)
+
+    expect(await getStoredSecret(root, "dev", key)).toBe("fresh")
+    expect(await readFile(join(directory, "dev.env"), "utf8")).toContain(
+      `# @secret ${key}\n${key}=`,
+    )
+  })
+
   it("isolates app, collection, proxy, and TLS setting accounts", async () => {
     const root = await mkdtemp(join(tmpdir(), "noodle-settings-secret-"))
     const collectionId = "123e4567-e89b-42d3-a456-426614174000"

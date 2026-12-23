@@ -2,9 +2,14 @@ import { readFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import type { Environment } from "../schema"
 import { VALID_COLORS } from "./constants"
-import { isSecretStorageError, resolveStoredSecret } from "../secrets"
+import {
+  drainStoredSecretCleanup,
+  isSecretStorageError,
+  resolveStoredSecret,
+} from "../secrets"
 import { isValidVariableName } from "../variableReference"
 import { validateFilenameSegment } from "../userPath"
+import { isSecretMarkerLine, secretMarkerKey } from "./secretMarker"
 
 export interface LoadEnvironmentOptions {
   resolveSecrets?: boolean
@@ -63,14 +68,13 @@ export async function loadEnvironment(
       }
       continue
     }
-    if (/^# @secret(?:\s|$)/.test(trimmed)) {
+    if (isSecretMarkerLine(trimmed)) {
       if (pendingSecret) {
         throw new Error(
           `env.load: dangling secret marker for "${pendingSecret}"`,
         )
       }
-      const marker = trimmed.match(/^# @secret\s+(\w+)$/)
-      const key = marker?.[1]
+      const key = secretMarkerKey(trimmed)
       if (!key) {
         throw new Error(`env.load: invalid secret marker "${trimmed}"`)
       }
@@ -173,6 +177,19 @@ export async function loadEnvironment(
 
   if (pendingSecret) {
     throw new Error(`env.load: dangling secret marker for "${pendingSecret}"`)
+  }
+
+  if (options.resolveSecrets !== false) {
+    try {
+      await drainStoredSecretCleanup(dirname(dir))
+    } catch (error) {
+      if (
+        options.secretReadError !== "missing" ||
+        !isSecretStorageError(error)
+      ) {
+        throw error
+      }
+    }
   }
 
   for (const [key, enabled] of declarations) {

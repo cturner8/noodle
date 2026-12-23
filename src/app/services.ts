@@ -64,9 +64,11 @@ import {
   loadAppProxyCredentials,
   loadCollectionProxyCredentials,
   loadTlsPassphrases,
+  rollbackStoredSecretWrite,
   setStoredSecret,
   applySettingsSecretTransaction,
   type SecretMutation,
+  type StoredSecretWrite,
 } from "../secrets"
 import {
   REDACTED,
@@ -1946,6 +1948,7 @@ export async function persistScriptChanges(
                 : undefined
             if (value === "") throw new Error("secret value must not be empty")
             if (intent.operation === "set" || Object.hasOwn(secretVars, key)) {
+              let write: StoredSecretWrite | undefined
               mutations.push({
                 get: async () => {
                   const previous = await getStoredSecret(
@@ -1956,9 +1959,23 @@ export async function persistScriptChanges(
                   if (previous !== null) secretValues.push(previous)
                   return previous
                 },
-                set: (next) =>
-                  setStoredSecret(root, environmentName, key, next),
+                set: async (next) => {
+                  write = await setStoredSecret(
+                    root,
+                    environmentName,
+                    key,
+                    next,
+                  )
+                },
                 delete: () => deleteStoredSecret(root, environmentName, key),
+                rollback: (snapshot) =>
+                  rollbackStoredSecretWrite(
+                    root,
+                    environmentName,
+                    key,
+                    snapshot,
+                    write ?? { removedCleanup: [] },
+                  ),
                 value,
               })
             }
@@ -2041,7 +2058,7 @@ export async function secretSet(
     })
 
     const previous = await getStoredSecret(collectionRoot, name, key)
-    await setStoredSecret(collectionRoot, name, key, value)
+    const write = await setStoredSecret(collectionRoot, name, key, value)
     const wasDisabled =
       current.secretVars?.[key] === "disabled" ||
       Object.hasOwn(current.disabledVars ?? {}, key)
@@ -2062,9 +2079,27 @@ export async function secretSet(
         },
       })
     } catch (error) {
-      if (previous) await setStoredSecret(collectionRoot, name, key, previous)
-      else
-        await deleteStoredSecret(collectionRoot, name, key).catch(() => false)
+      try {
+        await rollbackStoredSecretWrite(
+          collectionRoot,
+          name,
+          key,
+          previous,
+          write,
+        )
+      } catch (rollbackError) {
+        throw new AggregateError(
+          [error, rollbackError],
+          `secret update failed (${
+            error instanceof Error ? error.message : String(error)
+          }) and rollback also failed: ${
+            rollbackError instanceof Error
+              ? rollbackError.message
+              : String(rollbackError)
+          }`,
+          { cause: rollbackError },
+        )
+      }
       throw error
     }
     return { environment: name, key, status: "stored" }

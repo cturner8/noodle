@@ -7,7 +7,9 @@ import {
   deferStoredSecretCleanup,
   deleteStoredSecret,
   getStoredSecret,
+  rollbackStoredSecretWrite,
   setStoredSecret,
+  type StoredSecretWrite,
 } from "../secrets"
 import { isValidVariableName } from "../variableReference"
 
@@ -804,6 +806,7 @@ export function useEnvironmentEditor({
           environment: string
           key: string
           previous: string | null
+          write: StoredSecretWrite
         }[] = []
         const deleted: {
           environment: string
@@ -855,7 +858,7 @@ export function useEnvironmentEditor({
                   curDraft.name,
                   row.key,
                 )
-                await setStoredSecret(
+                const write = await setStoredSecret(
                   collectionDir,
                   curDraft.name,
                   row.key,
@@ -865,6 +868,7 @@ export function useEnvironmentEditor({
                   environment: curDraft.name,
                   key: row.key,
                   previous,
+                  write,
                 })
                 row.secretStatus = row.enabled
                   ? Object.hasOwn(process.env, row.key)
@@ -1037,21 +1041,15 @@ export function useEnvironmentEditor({
             )
           }
           for (const item of written.reverse()) {
-            const previous = item.previous
-            if (previous !== null) {
-              await attemptRollback(rollbackFailures, () =>
-                setStoredSecret(
-                  collectionDir,
-                  item.environment,
-                  item.key,
-                  previous,
-                ),
-              )
-            } else {
-              await attemptRollback(rollbackFailures, () =>
-                deleteStoredSecret(collectionDir, item.environment, item.key),
-              )
-            }
+            await attemptRollback(rollbackFailures, () =>
+              rollbackStoredSecretWrite(
+                collectionDir,
+                item.environment,
+                item.key,
+                item.previous,
+                item.write,
+              ),
+            )
           }
           throw withRollbackFailures(error, rollbackFailures)
         }
@@ -1257,7 +1255,11 @@ export function useEnvironmentEditor({
       setClonePrompt(null)
       setSaving(true)
       setError(null)
-      const copied: string[] = []
+      const copied: {
+        key: string
+        previous: string | null
+        write: StoredSecretWrite
+      }[] = []
       let cloned = false
       await env
         .withEnvironmentLock(environmentsDir, async () => {
@@ -1282,13 +1284,18 @@ export function useEnvironmentEditor({
                   key,
                 )
                 if (!value) continue
-                await setStoredSecret(
+                const previous = await getStoredSecret(
+                  dirname(environmentsDir),
+                  pending.target,
+                  key,
+                )
+                const write = await setStoredSecret(
                   dirname(environmentsDir),
                   pending.target,
                   key,
                   value,
                 )
-                copied.push(key)
+                copied.push({ key, previous, write })
               }
             }
             const updatedNames = [...localNamesRef.current, pending.target]
@@ -1297,12 +1304,14 @@ export function useEnvironmentEditor({
             await loadEnv(pending.target)
           } catch (e: unknown) {
             const rollbackFailures: unknown[] = []
-            for (const key of copied.reverse()) {
+            for (const item of copied.reverse()) {
               await attemptRollback(rollbackFailures, () =>
-                deleteStoredSecret(
+                rollbackStoredSecretWrite(
                   dirname(environmentsDir),
                   pending.target,
-                  key,
+                  item.key,
+                  item.previous,
+                  item.write,
                 ),
               )
             }
