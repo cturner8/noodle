@@ -1,4 +1,4 @@
-import { mkdir, writeFile, unlink, rm, rename } from "node:fs/promises"
+import { mkdir, writeFile, unlink, rm } from "node:fs/promises"
 import { randomUUID } from "node:crypto"
 import { dirname, join } from "node:path"
 import * as yaml from "../yaml"
@@ -17,6 +17,7 @@ import {
 } from "../lang/scriptSource"
 import { collectionTlsToYaml } from "../tls"
 import { parseCollectionProxyStrict } from "../proxy"
+import { replaceFile } from "../replaceFile"
 import { validateRequestBasename } from "../requestId"
 import { validateFilenameSegment } from "../userPath"
 
@@ -211,7 +212,7 @@ export async function saveSettings(
         "{}\n",
       "utf8",
     )
-    await rename(temporaryPath, targetPath)
+    await replaceFile(temporaryPath, targetPath)
   } catch (e) {
     await unlink(temporaryPath).catch(() => {})
     const msg = e instanceof Error ? e.message : String(e)

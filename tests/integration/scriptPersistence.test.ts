@@ -561,10 +561,12 @@ describe("script persistence", () => {
           new Response(child.stderr).text(),
           child.exited,
         ])
-        expect({ exit, stderr, result: JSON.parse(stdout).status }).toEqual({
+        const { status, errors } = JSON.parse(stdout)
+        expect({ exit, stderr, status, errors }).toEqual({
           exit: 0,
           stderr: "",
-          result: "success",
+          status: "success",
+          errors: [],
         })
       }),
     )

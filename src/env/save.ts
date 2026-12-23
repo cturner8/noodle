@@ -1,8 +1,9 @@
-import { link, mkdir, rename, unlink, writeFile } from "node:fs/promises"
+import { link, mkdir, unlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { randomUUID } from "node:crypto"
 import type { Environment } from "../schema"
 import { VALID_COLORS } from "./constants"
+import { replaceFile } from "../replaceFile"
 import { isValidVariableName } from "../variableReference"
 import { withEnvironmentLock } from "./lock"
 import { validateFilenameSegment } from "../userPath"
@@ -93,7 +94,7 @@ export async function saveEnvironment(
       if (options.mode === "create") {
         await link(tmpPath, filePath)
       } else {
-        await rename(tmpPath, filePath)
+        await replaceFile(tmpPath, filePath)
       }
     } catch (e) {
       await unlink(tmpPath).catch(() => {})
