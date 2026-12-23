@@ -76,13 +76,15 @@ function releaseAsset(target: string) {
 }
 
 describe("release platforms", () => {
-  it("pins OpenTUI to glibc in standalone build commands", () => {
+  it("compiles every standalone build with the same size and glibc flags", () => {
     const compile = ci.jobs["platform-checks"].steps!.find((step) =>
       step.run?.startsWith("bun build --compile"),
     )!.run!
     const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"))
     for (const command of [compile, pkg.scripts["build:bin"]])
-      expect(command).toContain(`--define 'process.env.OPENTUI_LIBC="glibc"'`)
+      expect(command).toContain(
+        `bun build --compile --minify --trim --define 'process.env.OPENTUI_LIBC="glibc"'`,
+      )
   })
   it("uses Bun 1.5.0 for every platform and workflow", () => {
     for (const target of [
@@ -261,19 +263,29 @@ describe("release platforms", () => {
       for (const step of job.steps ?? [])
         expect(step.run ?? "").not.toMatch(/--rerun-each|--parallel/)
   })
-  it("tests response downloads and collection reports against the exact release binary before upload", () => {
+  it("runs every binary-capable integration test against the exact release binary before upload", () => {
     const steps = ci.jobs["platform-checks"].steps!
-    const smoke = steps.findIndex(
-      (step) => step.name === "Test Unix standalone executable",
-    )
     const upload = steps.findIndex(
       (step) => step.name === "Upload validated binary",
     )
-    expect(smoke).toBeGreaterThanOrEqual(0)
-    expect(smoke).toBeLessThan(upload)
-    expect(steps[smoke]!.run).toContain(
-      'NOODLE_TEST_BINARY="$PWD/$ASSET_NAME" bun test tests/integration/binaryResponse.test.ts tests/integration/collectionReports.test.ts --timeout=30000',
+    const directory = join(root, "tests/integration")
+    const files = readdirSync(directory).filter((file) =>
+      readFileSync(join(directory, file), "utf8").includes(
+        "process.env.NOODLE_TEST_BINARY",
+      ),
     )
+    expect(files).toContain("binaryResponse.test.ts")
+    for (const platform of ["Unix", "Windows"]) {
+      const index = steps.findIndex(
+        (step) => step.name === `Test ${platform} standalone executable`,
+      )
+      expect(index).toBeGreaterThanOrEqual(0)
+      expect(index).toBeLessThan(upload)
+      const run = steps[index]!.run!
+      expect(run).toContain("NOODLE_TEST_BINARY")
+      for (const file of files)
+        expect(run).toContain(`tests/integration/${file}`)
+    }
   })
   it.each([["CI", ci.jobs["platform-checks"]]] as const)(
     "%s builds reject stale generated artifacts and avoid shared dependency caches",

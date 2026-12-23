@@ -107,6 +107,7 @@ src/
 ├── sse.ts         # Incremental WHATWG text/event-stream parser
 ├── ndjson.ts      # NDJSON media types and incremental line parser
 ├── requestLifecycle.ts # Shared merge → scope → substitute → pre → HTTP → capture → post → assert → tests
+├── replaceFile.ts # Atomic file replacement; retries when Windows has the target open
 ├── response.ts    # Shared response expression parser and resolver
 ├── runScope.ts    # Transient capture values and capture result evaluation
 ├── tags.ts        # Tag validation and effective inheritance
