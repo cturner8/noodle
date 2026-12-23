@@ -1,6 +1,7 @@
 import { MouseButton } from "@opentui/core"
 import { useState, type ReactNode } from "react"
 import { LeftBar } from "../borders"
+import { lerpColor } from "../gradient"
 import { useTheme } from "../theme"
 
 export function SettingsField({
@@ -28,6 +29,8 @@ export function SettingsField({
 }) {
   const theme = useTheme()
   const [hovered, setHovered] = useState(false)
+  // Lines wrapped text up with the title: bar (if any) plus one column.
+  const textIndent = border ? 2 : 1
 
   return (
     <box style={{ flexDirection: "column", width: "100%" }}>
@@ -43,8 +46,14 @@ export function SettingsField({
           alignItems: stacked ? "stretch" : alignItems,
           width: "100%",
           minWidth: 0,
-          backgroundColor:
-            active || hovered ? theme.backgroundElement : undefined,
+          paddingLeft: 1,
+          // Hover is lighter than the active row so an idle Select, which uses
+          // backgroundElement, stays visible on it.
+          backgroundColor: active
+            ? theme.backgroundElement
+            : hovered
+              ? lerpColor(theme.backgroundPanel, theme.backgroundElement, 0.5)
+              : undefined,
         }}
         onMouseDown={
           onMouseDown
@@ -74,12 +83,20 @@ export function SettingsField({
         </box>
       </box>
       {description && (
-        <text fg={theme.textMuted} wrapMode="word">
+        <text
+          fg={theme.textMuted}
+          wrapMode="word"
+          style={{ paddingLeft: textIndent }}
+        >
           {description}
         </text>
       )}
       {error && (
-        <text fg={theme.error} wrapMode="word">
+        <text
+          fg={theme.error}
+          wrapMode="word"
+          style={{ paddingLeft: textIndent }}
+        >
           {error}
         </text>
       )}

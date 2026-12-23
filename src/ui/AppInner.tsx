@@ -1,3 +1,7 @@
+import {
+  createProxyCredentialQueue,
+  type ProxyCredentialQueue,
+} from "./settings/ProxySettingsForm"
 import { responseView } from "./sendState"
 import { resolveRunnerSource, type RunnerSourceTarget } from "./runnerSource"
 import type { ScriptField } from "../scriptAuthoring"
@@ -40,6 +44,7 @@ import { CookieJarView } from "./cookie-jar/CookieJarView"
 import { CollectionRunnerView } from "./CollectionRunnerView"
 import {
   SettingsView,
+  type SettingsEditing,
   type CollectionSettingsCategory,
   type GlobalSettingsCategory,
   type SettingsCategory,
@@ -237,8 +242,10 @@ export function AppInner({
   mode = "empty",
   sidebarVisible: initialSidebarVisible = true,
   runnerSession,
+  appCredentialQueue,
 }: {
   runnerSession?: Map<string, RunnerSnapshot>
+  appCredentialQueue?: ProxyCredentialQueue
   appConfigDir: string
   collectionDir: string
   environmentsDir: string
@@ -1344,6 +1351,12 @@ export function AppInner({
       ? globalSettingsCategory
       : collectionSettingsCategory
 
+  const [proxyCredentialQueues] = useState(() => ({
+    app: appCredentialQueue ?? createProxyCredentialQueue(),
+    collection: createProxyCredentialQueue(),
+  }))
+  const [settingsEditing, setSettingsEditing] = useState<SettingsEditing>(false)
+
   const openScript = useCallback(
     (source: ActiveScriptSource) => {
       void openScriptInEditor(externalEditor, collectionDir, source)
@@ -1403,6 +1416,7 @@ export function AppInner({
         responseBodyView,
         responseFileSaved: !!responseFileActions.savedPath,
         settingsCategory,
+        settingsEditing,
         runnerPhase: runner.phase,
         runnerStopping: runner.stopping,
         keybinds,
@@ -1423,6 +1437,7 @@ export function AppInner({
       responseBodyView,
       responseFileActions.savedPath,
       settingsCategory,
+      settingsEditing,
       runner.phase,
       runner.stopping,
       keybinds,
@@ -2367,6 +2382,8 @@ export function AppInner({
             onCollectionsChange={onCollectionsChange}
             onCollectionUnregister={overlays.setCollectionUnregisterPending}
             onRegisterCollection={onRegisterCollection}
+            onEditingChange={setSettingsEditing}
+            proxyCredentialQueues={proxyCredentialQueues}
           />
         ) : null}
         <AppOverlays

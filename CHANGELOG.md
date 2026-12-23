@@ -6,11 +6,17 @@ All notable changes to Noodle are documented in this file.
 
 ### 🔧 Refactors
 
+- Edit every Settings text field the same way: Enter, Space, or a click starts an edit, Enter or Tab saves it, and Esc cancels it. In Description, Enter adds a line and Tab saves. Esc closes Settings from every pane when nothing is being edited, Enter toggles checkboxes, and the footer hints follow what you are doing.
+- Give the Settings panes titles, line labels up with their descriptions, and keep dropdowns visible on a hovered row.
 - Remove the row of file buttons under a binary response body. Save, open, copy as base64, and copy metadata stay in the footer, which is clickable while the response pane is focused, and in the command palette. The path of the saved file still appears under the body.
 
 ### 🐞 Fixes
 
 - Fit all four binary response actions in the footer at 100 columns, and keep the label of a footer action whose shortcut is cleared instead of showing a blank gap on narrower terminals.
+- Stop `Ctrl+W` on the Register collection field from crashing Noodle, and let it unregister the last collection in the list.
+- Save an open Settings edit where it was typed when you switch scope or collection, or remove a client certificate. A passphrase or credential edit could overwrite the settings of the collection you switched to.
+- Keep proxy authentication off when you disable it while editing a credential.
+- Scroll Certificates to the focused field, show the Timeline entries error below its value, select a Settings row when you click it, and stop Enter in the command palette from opening a proxy dropdown behind it.
 
 ## [1.1.2] - 2026-12-22
 

@@ -6,7 +6,7 @@ import type { SendState } from "./sendState"
 import type { PaneMode } from "./useEditModeSync"
 import type { CollectionMode } from "../collectionPath"
 import type { AppView } from "./appState"
-import type { SettingsCategory } from "./settings/SettingsView"
+import type { SettingsCategory, SettingsEditing } from "./settings/SettingsView"
 import type { RunnerPhase } from "../hooks/useCollectionRunner"
 
 export interface KeybindingHintsContext {
@@ -26,6 +26,7 @@ export interface KeybindingHintsContext {
   responseBodyView?: "source" | "visual"
   responseFileSaved?: boolean
   settingsCategory?: SettingsCategory
+  settingsEditing?: SettingsEditing
   runnerPhase?: RunnerPhase
   runnerStopping?: boolean
   keybinds: Keybinds
@@ -193,6 +194,21 @@ function getFooterHints(ctx: KeybindingHintsContext): HintSegment[] {
         close,
       ]
     }
+    if (ctx.settingsEditing) {
+      if (ctx.settingsCategory === "scripts") {
+        return [{ key: "Esc", word: "save and exit" }]
+      }
+      const register = ctx.settingsCategory === "collections"
+      const multiline = ctx.settingsEditing === "multiline"
+      return [
+        {
+          key: "Enter",
+          word: register ? "register" : multiline ? "new line" : "save",
+        },
+        { key: "Tab", word: register ? "next" : "save, next" },
+        { key: "Esc", word: "cancel" },
+      ]
+    }
     if (ctx.settingsCategory === "keyboard") {
       return [
         { key: "Enter", word: "rebind" },
@@ -202,29 +218,28 @@ function getFooterHints(ctx: KeybindingHintsContext): HintSegment[] {
     }
     if (ctx.settingsCategory === "collections") {
       return [
+        { key: "Enter", word: "add path" },
         { key: "↑/↓", word: "select" },
         { key: "Ctrl+↑/↓", word: "reorder" },
         { key: displayKey(kb.request_delete), word: "unregister" },
-      ]
-    }
-    if (ctx.settingsCategory === "behavior") {
-      return [
-        { key: "Space", word: "toggle" },
-        { key: "Tab", word: "categories" },
         close,
       ]
     }
-    if (ctx.settingsCategory === "appearance") {
+    if (ctx.settingsCategory === "scripts") {
       return [
-        { key: "Enter", word: "choose" },
-        { key: "Tab", word: "next" },
+        { key: "Enter", word: "edit" },
+        { key: "←/→", word: "script" },
         close,
       ]
     }
-    if (ctx.settingsCategory === "general") {
-      return [{ key: "Tab", word: "next" }, close]
-    }
-    return [{ key: "Tab", word: "next" }, close]
+    return [
+      {
+        key: "Enter",
+        word: ctx.settingsCategory === "appearance" ? "choose" : "change",
+      },
+      { key: "Tab", word: "next" },
+      close,
+    ]
   }
 
   if (ctx.view === "runner") {

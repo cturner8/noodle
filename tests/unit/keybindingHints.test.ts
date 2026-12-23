@@ -277,9 +277,11 @@ describe("getKeybindingHints footer", () => {
         }),
       ).footer,
     ).toEqual([
+      seg("Enter", "add path"),
       seg("↑/↓", "select"),
       seg("Ctrl+↑/↓", "reorder"),
       seg("^w", "unregister"),
+      seg("Esc", "close settings"),
     ])
 
     expect(
@@ -290,7 +292,26 @@ describe("getKeybindingHints footer", () => {
           settingsCategory: "general",
         }),
       ).footer,
-    ).toEqual([seg("Tab", "next"), seg("Esc", "close settings")])
+    ).toEqual([
+      seg("Enter", "change"),
+      seg("Tab", "next"),
+      seg("Esc", "close settings"),
+    ])
+
+    expect(
+      getKeybindingHints(
+        ctx({
+          view: "settings",
+          focus: "settings-content",
+          settingsCategory: "general",
+          settingsEditing: "multiline",
+        }),
+      ).footer,
+    ).toEqual([
+      seg("Enter", "new line"),
+      seg("Tab", "save, next"),
+      seg("Esc", "cancel"),
+    ])
   })
 
   it("uses the active request browse commands", () => {
