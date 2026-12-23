@@ -314,18 +314,22 @@ describe("binary response views", () => {
       await act(() => setup.saved("/tmp/File.png"))
       await act(() => setup.replace(response(png, "image/png")))
       await setup.render()
-      const rows = setup.captureCharFrame().split("\n")
-      const savedRow = rows.findIndex((row) => row.includes("/tmp/File.png"))
-      expect(savedRow).toBeGreaterThanOrEqual(0)
-      expect(savedRow).toBeLessThan(setup.renderer.height - 1)
-      for (const [, , y, , height] of draw.mock.calls) {
-        expect(y + height).toBeLessThanOrEqual(savedRow)
+      const expectPathClear = () => {
+        const savedRow = setup
+          .captureCharFrame()
+          .split("\n")
+          .findIndex((row) => row.includes("/tmp/File.png"))
+        expect(savedRow).toBeGreaterThanOrEqual(0)
+        expect(savedRow).toBeLessThan(setup.renderer.height - 1)
+        for (const [, , y, , height] of draw.mock.calls)
+          expect(y + height).toBeLessThanOrEqual(savedRow)
       }
+      expectPathClear()
       draw.mockClear()
       await act(() => setup.renderer.resize(40, 12))
       await setup.render()
       expect(draw).toHaveBeenCalled()
-      expect(setup.captureCharFrame()).toContain("/tmp/File.png")
+      expectPathClear()
     } finally {
       draw.mockRestore()
     }
