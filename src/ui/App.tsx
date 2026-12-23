@@ -1,3 +1,4 @@
+import { createProxyCredentialQueue } from "./settings/ProxySettingsForm"
 import type { RunnerSnapshot } from "../runnerSession"
 import type { SaveCollectionScripts } from "./settings/CollectionScripts"
 import type { PrepareScriptFields } from "./editor/codeFormatting"
@@ -209,6 +210,8 @@ export function App({
   const [mode, setMode] = useState<CollectionMode>(initialMode)
   const [reloadKey, setReloadKey] = useState(0)
   const runnerSession = useRef(new Map<string, RunnerSnapshot>())
+  // Global credentials outlive a collection switch, which remounts AppInner.
+  const [appCredentialQueue] = useState(createProxyCredentialQueue)
   const [settings, setSettings] = useState<CollectionSettings>(initialSettings)
   const [appProxyCredentials, setAppProxyCredentials] = useState(
     initialAppProxyCredentials,
@@ -1144,6 +1147,7 @@ export function App({
       <Toast />
       <AppInner
         runnerSession={runnerSession.current}
+        appCredentialQueue={appCredentialQueue}
         appConfigDir={CONFIG_DIR}
         key={`${activeCollectionDir}__${reloadKey}__${mode}`}
         collectionDir={activeCollectionDir}

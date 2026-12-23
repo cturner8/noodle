@@ -1,4 +1,7 @@
-import { createProxyCredentialQueue } from "./settings/ProxySettingsForm"
+import {
+  createProxyCredentialQueue,
+  type ProxyCredentialQueue,
+} from "./settings/ProxySettingsForm"
 import { responseView } from "./sendState"
 import { resolveRunnerSource, type RunnerSourceTarget } from "./runnerSource"
 import type { ScriptField } from "../scriptAuthoring"
@@ -239,8 +242,10 @@ export function AppInner({
   mode = "empty",
   sidebarVisible: initialSidebarVisible = true,
   runnerSession,
+  appCredentialQueue,
 }: {
   runnerSession?: Map<string, RunnerSnapshot>
+  appCredentialQueue?: ProxyCredentialQueue
   appConfigDir: string
   collectionDir: string
   environmentsDir: string
@@ -1347,7 +1352,7 @@ export function AppInner({
       : collectionSettingsCategory
 
   const [proxyCredentialQueues] = useState(() => ({
-    app: createProxyCredentialQueue(),
+    app: appCredentialQueue ?? createProxyCredentialQueue(),
     collection: createProxyCredentialQueue(),
   }))
   const [settingsEditing, setSettingsEditing] = useState<SettingsEditing>(false)

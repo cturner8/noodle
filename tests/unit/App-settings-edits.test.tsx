@@ -187,8 +187,11 @@ it("saves an open passphrase edit to its own collection when switching", () =>
         () => keymap.getData("app.text-input") === true,
       )
       await act(async () => render.mockInput.typeText("hunter2"))
+      const queue = app().appCredentialQueue!
       await act(async () => app().onCollectionChange(second))
       await waitForHookState(render, () => app().activeCollectionDir === second)
+      // Pending global credential saves must stay ahead of a later disable.
+      expect(app().appCredentialQueue).toBe(queue)
       await waitForHookState(
         render,
         () => runner().requests[0]?.name === "second request",
