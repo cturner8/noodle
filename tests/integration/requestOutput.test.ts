@@ -55,7 +55,8 @@ beforeEach(async () => {
       if (path === "/redirect")
         return new Response(null, {
           status: 302,
-          headers: { Location: "/gzip" },
+          // Closing makes the next leg's new connection deterministic.
+          headers: { Location: "/gzip", Connection: "close" },
         })
       if (path === "/gzip")
         return new Response(Bun.gzipSync(compressible), {
@@ -121,20 +122,33 @@ describe("request run response output", () => {
       decodedBytes: compressible.length,
       encoding: "gzip",
     })
+    // The server is an IP literal, so no exchange has a DNS phase.
     expect(response.timings).toEqual({
       ttfbMs: expect.any(Number),
       downloadMs: expect.any(Number),
+      connectMs: expect.any(Number),
       legs: [
-        { status: 302, ttfbMs: expect.any(Number) },
-        { status: 200, ttfbMs: expect.any(Number) },
+        {
+          status: 302,
+          ttfbMs: expect.any(Number),
+          connectMs: expect.any(Number),
+        },
+        {
+          status: 200,
+          ttfbMs: expect.any(Number),
+          connectMs: expect.any(Number),
+        },
       ],
     })
     const human = await run("--headers")
     expect(human.stdout).toMatch(
-      /Transfer:\n {2}Time: TTFB \d+ms · Download \d+ms · Total \d+ms\n {2}Legs: 302 \d+ms → 200 \d+ms\n/,
+      /Transfer:\n {2}Time: <?[\d.]+ms · TTFB <?[\d.]+ms\n {2}Legs: 302 <?[\d.]+ms → 200 <?[\d.]+ms\n/,
     )
     expect(human.stdout).toContain(
       `  Size: Wire ${wireBytes}B · Decoded 5.9KB · gzip `,
+    )
+    expect(human.stdout).toMatch(
+      /\n {2}Phases: DNS not available · Connect <?[\d.]+ms · TLS not available · Download <?[\d.]+ms\n/,
     )
     expect((await run()).stdout).not.toContain("Transfer:")
   })

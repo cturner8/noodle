@@ -102,6 +102,9 @@ Mount the visible hard-blocking overlay before pressing keys. Its shield has hig
 | Cookie request flow and automation    | `tests/integration/cookies-loopback.test.ts`, `tests/integration/automation.test.ts`, `tests/unit/send.test.ts`  |
 | Cookie TUI and keymap                 | `tests/unit/CookieJarView.test.tsx`, `tests/unit/CookieFormOverlay.test.tsx`, `tests/unit/appKeymapLayers.test.ts` |
 | HTTP execution, substitution         | `tests/requests.test.ts`                                                                                         |
+| HTTP transport, connection phases, sent headers, failures | `tests/integration/httpTransport.test.ts`, `tests/integration/networkDetails.test.ts`, `tests/unit/connectionFailure.test.ts`; stub the network with `transport.fetch`, not `globalThis.fetch` |
+| Content decoding and wire sizes       | `tests/integration/contentEncoding.test.ts`                                                                     |
+| Network tab, waterfall, timing and size formatting | `tests/unit/NetworkTab.test.tsx`, `tests/unit/timingWaterfall.test.ts`, `tests/timeline-format.test.ts` |
 | Inline pre/post sandbox, limits, response isolation | `tests/unit/preRequestScript.test.ts`, `tests/unit/postResponseScript.test.ts`, `tests/lang.test.ts` |
 | Post lifecycle, cookie transactions, CLI/Results parity | `tests/integration/postResponseScript.test.ts`, `tests/integration/postResponseCli.test.ts`, `tests/unit/postResponseExecution.test.tsx`, `tests/unit/executionResults.test.ts` |
 | Response expressions, captures, RunScope, assertions, suite tags, filtering, summaries, and exit codes | `tests/unit/responseExpression.test.ts`, `tests/unit/runScope.test.ts`, `tests/unit/assertions.test.ts`, `tests/lang.test.ts`, `tests/folder-lang.test.ts`, `tests/integration/automation.test.ts`, `tests/humanOutput.test.ts`, `tests/cli.test.ts` |

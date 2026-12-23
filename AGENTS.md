@@ -107,6 +107,7 @@ src/
 ├── sse.ts         # Incremental WHATWG text/event-stream parser
 ├── ndjson.ts      # NDJSON media types and incremental line parser
 ├── requestLifecycle.ts # Shared merge → scope → substitute → pre → HTTP → capture → post → assert → tests
+├── replaceFile.ts # Atomic file replacement; retries when Windows has the target open
 ├── response.ts    # Shared response expression parser and resolver
 ├── runScope.ts    # Transient capture values and capture result evaluation
 ├── tags.ts        # Tag validation and effective inheritance
@@ -124,7 +125,7 @@ src/
 ├── cookies/       # Per-collection cookie jar, URL-scoped post transactions, encrypted persistence
 ├── agentSkill.ts  # Embedded noodle-use installer + supported-agent links
 ├── tls.ts         # TLS/mTLS validation and per-request policy resolution
-├── requests/      # executor.send, OAuth 1 signing, OAuth 2 tokens, substitution
+├── requests/      # executor.send, HTTP transport and sockets, content decoding, OAuth 1 signing, OAuth 2 tokens, substitution
 ├── hooks/         # React hooks
 │   ├── useCollection.ts, useTreeNavigation.ts, useSidebarSelection.ts
 │   ├── useRequestDraft.ts, useFolderDraft.ts
@@ -236,8 +237,9 @@ tests/integration/ # Integration tests
 
 ## Response bodies and downloads
 
-`sendPrepared` calls `fetch` with `decompress: false`, counts the wire bytes, and
-decodes through `src/requests/contentEncoding.ts` (gzip, deflate including raw
+`sendPrepared` calls `transport.fetch` (`src/requests/httpTransport.ts`) with
+fetch-compatible inputs (`decompress: false`, `proxy`, `tls`), counts the wire
+bytes, and decodes through `src/requests/contentEncoding.ts` (gzip, deflate including raw
 deflate, br, zstd, and up to five stacked encodings). NTLM bodies use the same
 path. Bun drops its own `Accept-Encoding` in that mode, so the transport adds
 `ACCEPT_ENCODING` after signing unless the request sets the header; list only
@@ -247,17 +249,57 @@ unknown encoding keeps the raw bytes, sets `transfer.undecoded`, and adds a
 Network event. Everything after the decoder (`bodyBytes`, progress, SSE, the
 retention cap, captures, scripts, Save) sees decoded bytes.
 
-Responses carry `timings` (`ttfbMs`, `downloadMs`, and `legs` with `status` and
-`ttfbMs` when the request URL needed more than one exchange; OAuth token
-requests count toward `ttfbMs` but are not legs; `dnsMs`, `connectMs`, and
-`tlsMs` are typed but not measured) and `transfer` (`wireBytes`, `decodedBytes`,
+Responses carry `timings` (`ttfbMs`, `downloadMs`, the final exchange's
+`dnsMs`/`connectMs`/`tlsMs`, and `legs` with `status`, `ttfbMs`, and that leg's
+phases when the request URL needed more than one exchange; OAuth token requests
+count toward `ttfbMs` but are not legs) and `transfer` (`wireBytes`, `decodedBytes`,
 `encoding`, `undecoded`). The total stays in `timeMs`. Both are optional in
 timeline entries and CLI results, so older entries load unchanged. `encoding` is
 server text: redact it with `redactResponseTransfer()` before persistence or
 output. `src/ui/format.ts` owns the shared formatting: `responseMetricRows()` for
 `NetworkTab` and `request run --headers`, `formatTransferSize()` for the response
-header, timeline details, and timeline rows. Narrow headers drop the encoding and
-ratio, then the wire size; narrow timeline rows drop sizes, then TTFB.
+header, timeline details, and timeline rows, `timingWaterfall()` for the
+`NetworkTab` waterfall (also shown in timeline details; bars fill the measured
+panel width in two alternating colors, and unmeasured phases have no row), and
+`formatConnectionPhases()` for the `request run --headers` `Phases:` line.
+Narrow headers drop the encoding and ratio, then the wire size; narrow timeline
+rows drop sizes, then TTFB.
+
+**HTTP transport and connection phases.** Bun `fetch` exposes no phase timings,
+so `httpFetch` sends every non-NTLM request through Bun's `node:http`/`node:https`
+client on sockets opened by `src/requests/socket.ts`, which NTLM shares. It
+reproduces fetch's wire request: `User-Agent: Bun/<version>`, `Accept: */*`,
+`Connection: keep-alive`, and `Content-Length` (0 for a bodyless non-GET/HEAD
+request); request, auth, and OAuth header names keep the user's spelling
+(`headerNames`), other names use conventional casing; GET/HEAD bodies are
+rejected; binary file bodies stream, and a file read error fails the request;
+URL credentials become Basic `Authorization` (unless one is set) and never
+appear in the request line. Proxies keep fetch's semantics: CONNECT
+tunnels for HTTPS targets (the target certificate is checked against the
+target host, never the proxy's), absolute-form requests for HTTP targets, and Basic
+`Proxy-Authorization` from proxy URL credentials. Keep-alive pools are keyed by
+origin, proxy URL, and resolved TLS options (a SHA-256 of them), so a socket
+that presented a client certificate or proxy credentials serves only that
+setup; only the 64 most recently used pools are kept, and an evicted pool's
+idle sockets close. Response heads read from Noodle's sockets (CONNECT replies,
+NTLM) are capped at 64 KiB. A request's signal can abort its connect but never a pooled socket
+afterwards. Followed redirect bodies are cancelled, which closes their
+connection. A phase is set only when it happened on this exchange's own
+connection: reused connections have none, an IP literal has no DNS, HTTP has no
+TLS, and through a proxy only the target TLS handshake is kept. Never write 0
+for an unmeasured phase: the waterfall omits it and the CLI says "not available". Each exchange reports
+its connection through `onSend` just before it is written: a `connection`
+Network event (`Connected to <ip>:<port>` or `Reused connection ...`; through a
+proxy only "through the proxy", never the proxy's address), a `tls` event with
+the version, issuer, and expiry (server text, stripped of control characters),
+and the final exchange's exact headers as `response.sentHeaders`. Those headers
+are redacted in the lifecycle and again in timeline entries; the Headers tab
+shows them under Sent (also live), and timeline request details list the ones
+Noodle set itself after the user's, unless `timings.legs` shows that they belong
+to a later exchange. `connectionFailure.ts` explains failures from error codes only; never
+print a raw transport message. Redirect events list the method change, dropped
+body, and removed header names. Tests that stub the
+network replace `transport.fetch`, not `globalThis.fetch`.
 
 `sendPrepared` reads bodies with a stream reader and reports `onBodyProgress`
 (`status`, `headers`, `bytes`, `chunks`, every raw `chunk`, `truncated`, and new

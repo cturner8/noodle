@@ -39,7 +39,8 @@ async function frame(
   state: SendState,
   bodyView: "source" | "visual" = "source",
   width = 100,
-  initialTab?: "cookies" | "network",
+  initialTab?: "cookies" | "network" | "headers",
+  height = 14,
 ) {
   const { keymap, cleanup } = createTestKeymap()
   keymap.setData("app.overlay", "none")
@@ -57,7 +58,7 @@ async function frame(
         />
       </ThemeProvider>
     </KeymapProvider>,
-    { width, height: 14 },
+    { width, height },
   )
   await render.renderOnce()
   await render.renderOnce()
@@ -125,8 +126,8 @@ describe("ResponsePane streaming", () => {
     expect(text).not.toContain("No cookies")
   })
 
-  it("shows received bytes for a non-text stream", async () => {
-    const text = await frame({
+  it("shows received bytes and headers for a non-text stream", async () => {
+    const state: SendState = {
       status: "sending",
       request,
       network: [],
@@ -136,9 +137,13 @@ describe("ResponsePane streaming", () => {
         headers: { "content-type": "application/octet-stream" },
         bytes: 10,
         truncated: false,
+        sentHeaders: { Host: "example.com" },
       },
-    })
-    expect(text).toContain("Receiving 10B")
+    }
+    expect(await frame(state)).toContain("Receiving 10B")
+    expect(await frame(state, "source", 100, "headers", 16)).toMatch(
+      /Received[\s\S]+octet-stream[\s\S]+Sent[\s\S]+Host +example\.com/,
+    )
   })
 
   it("warns when the stream stopped retaining bytes", async () => {
@@ -245,9 +250,11 @@ describe("ResponsePane streaming", () => {
       timings: {
         ttfbMs: 85,
         downloadMs: 40,
+        dnsMs: 5,
+        connectMs: 8,
         legs: [
           { status: 302, ttfbMs: 12 },
-          { status: 200, ttfbMs: 73 },
+          { status: 200, ttfbMs: 73, dnsMs: 5, connectMs: 8 },
         ],
       },
       transfer: { wireBytes: 1126, decodedBytes: 4300, encoding: "gzip" },
@@ -281,11 +288,63 @@ describe("ResponsePane streaming", () => {
   })
 
   it("summarizes timings and sizes in the Network tab", async () => {
-    const text = await frame(compressed, "source", 100, "network")
-    expect(text).toContain("TTFB 85ms · Download 40ms · Total 130ms")
+    const text = await frame(compressed, "source", 100, "network", 18)
+    expect(text).toContain("Time        130ms · TTFB 85ms")
     expect(text).toContain("302 12ms → 200 73ms")
     expect(text).toContain("Wire 1.1KB · Decoded 4.2KB · gzip 3.8:1")
     expect(text).toContain("GET example.com")
+    // Waterfall rows: label, duration, then the bar at its offset on a
+    // track that fills the pane. Unmeasured phases have no row.
+    expect(text).toMatch(/│ Earlier {5}12ms {5}━{7}─{67} /)
+    expect(text).toMatch(/│ DNS {9}5ms {6}─{7}━{3}─{64} /)
+    expect(text).toMatch(/│ Connect {5}8ms {6}─{10}━{5}─{59} /)
+    expect(text).not.toMatch(/TLS|not available/)
+    expect(text).toMatch(/│ Wait {8}60ms {5}─{14}━{34}─{26} /)
+    expect(text).toMatch(/│ Download {4}40ms {5}─{48}━{23}─{3} /)
+  })
+
+  it("keeps waterfall labels and durations readable in narrow panes", async () => {
+    const text = await frame(compressed, "source", 30, "network", 18)
+    expect(text).not.toMatch(/TLS|not available/)
+    expect(text).toMatch(/│ Wait {8}60ms /)
+    expect(text).toMatch(/│ Download {4}40ms /)
+  })
+
+  it("lists sent headers below the received ones", async () => {
+    const withSent = {
+      ...compressed,
+      response: {
+        ...compressed.response,
+        sentHeaders: { Host: "example.com", Authorization: "[REDACTED]" },
+      },
+    }
+    expect(await frame(withSent, "source", 100, "headers", 16)).toMatch(
+      /Received[\s\S]+content-type[\s\S]+Sent \(final request\)[\s\S]+Authorization +\[REDACTED\][\s\S]+Host +example\.com/,
+    )
+    expect(await frame(compressed, "source", 100, "headers", 16)).not.toMatch(
+      /Received|Sent/,
+    )
+    const live = await frame(
+      {
+        status: "sending",
+        request,
+        network: [],
+        stream: {
+          status: 200,
+          statusText: "OK",
+          headers: { "content-type": "text/plain" },
+          bytes: 4,
+          text: "live",
+          truncated: false,
+          sentHeaders: { Host: "example.com" },
+        },
+      },
+      "source",
+      100,
+      "headers",
+      16,
+    )
+    expect(live).toMatch(/Received[\s\S]+Sent[\s\S]+Host +example\.com/)
   })
 
   it("drops lower-priority header badges on narrow panes", async () => {

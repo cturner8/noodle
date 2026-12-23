@@ -60,7 +60,7 @@ describe("external editors", () => {
     })
     expect(command).toEqual(["/bin/zed", "/tmp/folder with spaces"])
 
-    expect(
+    await expect(
       launchExternalEditor(editor, "/tmp/folder", () => ({
         exited: Promise.resolve(1),
       })),

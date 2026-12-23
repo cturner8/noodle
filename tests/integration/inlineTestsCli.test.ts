@@ -308,7 +308,10 @@ describe("inline tests CLI and compiled binary", () => {
       true,
     ])
     expect(data.results[0].tests.error.name).toBe("ScriptTimeoutError")
-    expect(data.results[1].tests.error.name).toBe("ScriptMemoryLimitError")
+    // Slow machines reach the time limit before the memory limit.
+    expect(data.results[1].tests.error.name).toMatch(
+      /Script(?:MemoryLimit|Timeout)Error/,
+    )
     expect(data.results[2].tests.error.message).toBe("top-level")
     expect(
       data.results

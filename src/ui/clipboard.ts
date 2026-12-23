@@ -25,7 +25,7 @@ if ($noodleClipboardText.Length -eq 0) { Set-Clipboard } else { Set-Clipboard -V
 export type ClipboardSpawn = (
   command: string[],
   options: { stdin: Uint8Array; stderr: "ignore"; stdout: "ignore" },
-) => { exitCode: number }
+) => { exitCode: number | null }
 
 export function copyToClipboard(
   text: string,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test"
 import {
   redactKnownSecrets,
+  redactSentHeaders,
   requestSensitiveValues,
   responseSensitiveValues,
 } from "../../src/secrets/redact"
@@ -94,5 +95,15 @@ describe("response redaction", () => {
     expect(redactKnownSecrets("alpha-cookie:beta-cookie", secrets)).toBe(
       "[REDACTED]:[REDACTED]",
     )
+  })
+})
+
+describe("redactSentHeaders", () => {
+  it("hides header names that hold a secret, in any case", () => {
+    expect(
+      redactSentHeaders({ "x-hidden-name": "v", "User-Agent": "Bun" }, [
+        "X-Hidden-Name",
+      ]),
+    ).toEqual({ "[REDACTED]": "v", "User-Agent": "Bun" })
   })
 })

@@ -18,6 +18,7 @@ export interface SendStream {
   text?: string
   events?: SseEvent[]
   truncated: boolean
+  sentHeaders?: Record<string, string>
   sentCookies?: CookiePair[]
   cookies?: ResponseCookie[]
 }
@@ -57,6 +58,7 @@ export function responseView(state: SendState): SendState {
       body: stream.text,
       bodyKind: "text",
       timeMs: 0,
+      sentHeaders: stream.sentHeaders,
       sentCookies: stream.sentCookies,
       cookies: stream.cookies,
       ...(stream.events && { events: stream.events }),

@@ -1,5 +1,6 @@
 import type {
   Auth,
+  ConnectionPhases,
   CookiePair,
   Collection,
   Environment,
@@ -41,6 +42,9 @@ import {
   type NtlmChallenge,
 } from "./ntlm"
 import { createNtlmConnection, type NtlmConnection } from "./ntlmConnection"
+import { connectionFailureReason } from "./connectionFailure"
+import { transport, type TransportInit } from "./httpTransport"
+import { connectionPhases, type SentExchange } from "./socket"
 import { parseResponseCookies, type CollectionCookieJar } from "../cookies"
 import { signOAuth1Request, stripOAuth1Credentials } from "./oauth1"
 import { resolveOAuth2Token, type OAuth2Mode } from "./oauth2"
@@ -48,7 +52,9 @@ import type { OAuthBrowserLauncher } from "./oauth2Browser"
 import {
   environmentSecretValues,
   isSensitiveHeader,
+  REDACTED,
   sensitiveHeaderValues,
+  withTrimmed,
   type RedactionSecret,
 } from "../secrets/redact"
 
@@ -108,6 +114,8 @@ export interface BodyProgress {
   // Every received chunk, including bytes past the retained cap.
   chunk: Uint8Array
   truncated: boolean
+  // Only in the first report, before any body bytes.
+  sentHeaders?: Record<string, string>
   sentCookies?: CookiePair[]
   cookies: ResponseCookie[]
   // Newly parsed text/event-stream events in this chunk.
@@ -290,6 +298,13 @@ export async function sendPrepared(
 
   const headersInst = new Headers(headers)
   const ah = authHeader(substituted.auth)
+  const headerNames = [
+    ...Object.keys(headers),
+    ...(ah ? [ah.name] : []),
+    ...(substituted.auth?.type === "oauth2"
+      ? [substituted.auth.token_header]
+      : []),
+  ]
   if (ah) {
     headersInst.set(ah.name, ah.value)
   }
@@ -408,7 +423,8 @@ export async function sendPrepared(
   let oauth1SigningEnabled = substituted.auth?.type === "oauth1"
   let oauth2Enabled = substituted.auth?.type === "oauth2"
   let sentCookies: CookiePair[] = []
-  const legs: { status: number; ttfbMs: number }[] = []
+  let sentHeaders: Record<string, string> | undefined
+  const legs: ({ status: number; ttfbMs: number } & ConnectionPhases)[] = []
   let headersAt = start
   const maxRedirects = substituted.maxRedirects ?? 5
   const followRedirects = substituted.followRedirects ?? true
@@ -514,6 +530,46 @@ export async function sendPrepared(
         `${legInit.method ?? substituted.method} ${networkUrl(currentUrl)}`,
         onNetworkEvent,
       )
+      const proxied = proxyRoute?.kind === "proxy"
+      const hiddenHost = isSecretHost(currentUrl, knownSensitiveValues)
+      const onSend = (exchange: SentExchange) => {
+        sentHeaders = hiddenHost
+          ? Object.fromEntries(
+              Object.entries(exchange.headers).map(([name, value]) => [
+                name,
+                name.toLowerCase() === "host" ? REDACTED : value,
+              ]),
+            )
+          : exchange.headers
+        // A proxy's own address stays private, like its URL.
+        const peer = proxied
+          ? " through the proxy"
+          : exchange.address && !hiddenHost
+            ? ` to ${exchange.address}`
+            : ""
+        recordNetworkEvent(
+          network,
+          start,
+          "connection",
+          `${exchange.reused ? "Reused connection" : "Connected"}${peer}`,
+          onNetworkEvent,
+        )
+        if (exchange.tls)
+          recordNetworkEvent(
+            network,
+            start,
+            "tls",
+            [
+              exchange.tls.protocol,
+              // A self-signed certificate names its own host as the issuer.
+              ...(exchange.tls.issuer && !hiddenHost
+                ? [`certificate issued by ${exchange.tls.issuer}`]
+                : []),
+              ...exchange.tls.certificate,
+            ].join(" · "),
+            onNetworkEvent,
+          )
+      }
       let response: globalThis.Response
       let legStart = 0
       try {
@@ -568,36 +624,53 @@ export async function sendPrepared(
             proxyRoute?.kind === "proxy" ? proxyRoute.url : undefined,
             resolvedTls.options,
           )
-          response = await ntlmConnection.request(legHeaders, () => {
-            headersAt = performance.now()
-          })
+          response = await ntlmConnection.request(
+            legHeaders,
+            () => {
+              headersAt = performance.now()
+            },
+            onSend,
+          )
         } else {
           // decompress: false exposes the wire bytes, but Bun then stops
           // sending Accept-Encoding. Added after signing, so it stays unsigned.
           const wireHeaders = new Headers(signedInit.headers)
           if (!wireHeaders.has("accept-encoding"))
             wireHeaders.set("accept-encoding", ACCEPT_ENCODING)
-          const fetchInit: BunFetchRequestInit = {
+          const fetchInit: TransportInit = {
             ...signedInit,
             headers: wireHeaders,
             decompress: false,
+            onSend,
+            headerNames,
           }
           if (proxyRoute?.kind === "proxy") fetchInit.proxy = proxyRoute.url
           if (resolvedTls.options) fetchInit.tls = resolvedTls.options
-          response = await fetch(requestUrl, fetchInit)
+          response = await transport.fetch(requestUrl, fetchInit)
           headersAt = performance.now()
         }
       } catch (e) {
         checkAbort(e, effectiveSignal)
+        const reason = connectionFailureReason(
+          e,
+          currentUrl,
+          proxied,
+          hiddenHost,
+        )
         throw networkFailure(
-          "requests.send: fetch failed",
+          `requests.send: fetch failed${reason ? `: ${reason}` : ""}`,
           e,
           network,
           start,
           onNetworkEvent,
+          reason && reason[0]!.toUpperCase() + reason.slice(1),
         )
       }
-      legs.push({ status: response.status, ttfbMs: headersAt - legStart })
+      legs.push({
+        status: response.status,
+        ttfbMs: headersAt - legStart,
+        ...connectionPhases(response),
+      })
       recordNetworkEvent(
         network,
         start,
@@ -688,6 +761,8 @@ export async function sendPrepared(
 
     const loc = res.headers.get("location")
     if (!loc) break
+    // Nothing reads a followed redirect's body; release its connection.
+    void res.body?.cancel().catch(() => {})
 
     if (redirectCount >= maxRedirects) {
       throw networkFailure(
@@ -731,10 +806,12 @@ export async function sendPrepared(
         onNetworkEvent,
       )
     }
+    const changes: string[] = []
     const dropsBody =
       res.status === 303 ||
       ((res.status === 301 || res.status === 302) &&
         currentInit.method === "POST")
+    const previousHeaders = [...new Headers(currentInit.headers).keys()]
     if (previousUrl.origin !== nextUrl.origin) {
       if (!allowCrossOriginRedirects) {
         throw networkFailure(
@@ -761,6 +838,13 @@ export async function sendPrepared(
           onNetworkEvent,
         )
       }
+      if (
+        awsSigningEnabled ||
+        ntlmEnabled ||
+        oauth1SigningEnabled ||
+        oauth2Enabled
+      )
+        changes.push("auth not forwarded")
       awsSigningEnabled = false
       ntlmEnabled = false
       oauth1SigningEnabled = false
@@ -769,29 +853,23 @@ export async function sendPrepared(
       if (substituted.auth?.type === "oauth2") {
         nextUrl.searchParams.delete(substituted.auth.token_query_key)
       }
-      currentInit = {
-        ...currentInit,
-        headers: clearAwsSignerHeaders(
-          stripCrossOriginCredentials(
-            currentInit.headers,
-            substituted.auth?.type === "oauth2"
-              ? substituted.auth.token_header
-              : ah?.name,
-            knownSensitiveValues,
-          ),
+      const keptHeaders = clearAwsSignerHeaders(
+        stripCrossOriginCredentials(
+          currentInit.headers,
+          substituted.auth?.type === "oauth2"
+            ? substituted.auth.token_header
+            : ah?.name,
+          knownSensitiveValues,
         ),
-      }
+      )
+      currentInit = { ...currentInit, headers: keptHeaders }
     }
     currentUrl = nextUrl.toString()
-    recordNetworkEvent(
-      network,
-      start,
-      "redirect",
-      `${res.status} -> ${networkUrl(currentUrl)}`,
-      onNetworkEvent,
-    )
 
     if (dropsBody) {
+      if (currentInit.body != null) changes.unshift("body dropped")
+      if (currentInit.method !== "GET")
+        changes.unshift(`${currentInit.method} became GET`)
       const newHeaders = new Headers(currentInit.headers)
       newHeaders.delete("content-type")
       newHeaders.delete("content-length")
@@ -803,6 +881,19 @@ export async function sendPrepared(
         headers: newHeaders,
       }
     }
+    const kept = new Headers(currentInit.headers)
+    // The user's spelling, so a name that is a secret still gets redacted.
+    const removed = previousHeaders
+      .filter((name) => !kept.has(name))
+      .map((name) => headerNames.find((n) => n.toLowerCase() === name) ?? name)
+    if (removed.length) changes.push(`removed ${removed.join(", ")}`)
+    recordNetworkEvent(
+      network,
+      start,
+      "redirect",
+      [`${res.status} -> ${networkUrl(currentUrl)}`, ...changes].join(" · "),
+      onNetworkEvent,
+    )
   }
 
   // NTLM bodies arrive here already buffered in memory, so they report one chunk.
@@ -842,6 +933,7 @@ export async function sendPrepared(
       chunks: chunkCount,
       chunk,
       truncated,
+      ...(chunkCount === 0 && sentHeaders && { sentHeaders }),
       sentCookies,
       cookies: responseCookies,
       ...(newEvents && { events: newEvents, retainedEvents }),
@@ -882,6 +974,7 @@ export async function sendPrepared(
       timings: {
         ttfbMs: headersAt - start,
         downloadMs: lastByteAt - headersAt,
+        ...phasesOf(legs.at(-1)),
         ...(legs.length > 1 && { legs }),
       },
       transfer: {
@@ -891,6 +984,7 @@ export async function sendPrepared(
         ...(encoded && !encodings && { undecoded: true as const }),
       },
       network,
+      ...(sentHeaders && { sentHeaders }),
       sentCookies,
       cookies: responseCookies,
       ...(sse && { events }),
@@ -1020,6 +1114,14 @@ export async function sendPrepared(
   return buildResponse()
 }
 
+function phasesOf(leg: ConnectionPhases | undefined): ConnectionPhases {
+  return {
+    ...(leg?.dnsMs !== undefined && { dnsMs: leg.dnsMs }),
+    ...(leg?.connectMs !== undefined && { connectMs: leg.connectMs }),
+    ...(leg?.tlsMs !== undefined && { tlsMs: leg.tlsMs }),
+  }
+}
+
 function parseCookieHeader(header: string | null): CookiePair[] {
   if (!header) return []
   return header.split(";").flatMap((part) => {
@@ -1088,11 +1190,29 @@ function bodyContainsKnownSensitiveValue(
   return false
 }
 
+// A secret can hold a whole URL. Its host alone would not match the secret, so
+// the places that name the host or its address hide it.
+function isSecretHost(
+  url: string,
+  knownSensitiveValues: readonly RedactionSecret[],
+): boolean {
+  const { hostname } = new URL(url)
+  return knownSensitiveValues.some((secret) => {
+    const value = (typeof secret === "string" ? secret : secret.value).trim()
+    const secretUrl = URL.parse(
+      /^[a-z][a-z\d+.-]*:\/\//i.test(value) ? value : `https://${value}`,
+    )
+    return (
+      secretUrl?.hostname === hostname && /^https?:$/.test(secretUrl.protocol)
+    )
+  })
+}
+
 function containsKnownSensitiveValue(
   input: string,
   knownSensitiveValues: readonly RedactionSecret[],
 ): boolean {
-  return knownSensitiveValues.some((secret) => {
+  return knownSensitiveValues.flatMap(withTrimmed).some((secret) => {
     const value = typeof secret === "string" ? secret : secret.value
     if (!value) return false
     const wordLikeValue = SENSITIVE_VALUE_CHAR.test(value)
@@ -1156,8 +1276,9 @@ function networkFailure(
   network: NetworkEvent[],
   start: number,
   onNetworkEvent?: (network: NetworkEvent[]) => void,
+  eventMessage = message,
 ): NetworkError {
-  recordNetworkEvent(network, start, "error", message, onNetworkEvent)
+  recordNetworkEvent(network, start, "error", eventMessage, onNetworkEvent)
   const error = new Error(message, cause === undefined ? undefined : { cause })
   ;(error as NetworkError).network = network
   return error as NetworkError

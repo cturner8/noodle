@@ -115,7 +115,10 @@ plaintext fallback. Dataset runs use transient per-row cookie copies.
 New timeline entries redact known secrets in request/response text, headers,
 assertions, script/test logs and errors, and network messages. Sensitive headers
 are masked by field; body redaction precedes compression into sidecars. Binary
-history retains metadata only. Script source, RunScope values, capture results,
+history retains metadata only. Entries also keep the redacted headers of the
+final request, and network messages include the server's IP address and TLS
+certificate issuer, unless a known secret holds that host. A proxy's address is
+not recorded. Script source, RunScope values, capture results,
 and child response bodies are not stored as separate history fields. They may
 still appear in user-written logs or payloads subject to known-secret redaction.
 Changing secret declarations does not rewrite old entries. See the

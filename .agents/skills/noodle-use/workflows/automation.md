@@ -53,7 +53,7 @@ Use stdout redirection to save it. Combining `--dry-run` with `--output` or
 - `request run --output/-o <file>` downloads original received bytes (after normal HTTP decompression), without diagnostic redaction. Use a user-authorized destination. Missing parents are created; existing files are never overwritten. Invalid/existing paths exit `2` before sending. Completed HTTP, post-script, capture, assertion, or test failures still save the body and retain exit `1`; pre-script failures, transport failures, and cancellations create no file. Write failures preserve response diagnostics and exit `1`. Successful downloads report `data.result.response.outputFile`.
 - `request run --stream` writes the response body to stdout as it arrives. See [the stream contract](#request-run-stream-contract).
 - Interrupt `request run` with Ctrl+C (SIGINT) or SIGTERM to end the request cleanly and exit `130`. Bytes already received stay in the result: `--json` returns one envelope with `data.result.cancelled: true` and `errors: ["Request cancelled"]`. A second signal exits at once.
-- `request run --body`, `--headers`, and `--cookies` opt into human-readable response sections. They display the existing redacted result and escape terminal controls; arbitrary unknown server data remains visible. Received-cookie values are always masked, including `response.cookies` in JSON. These flags do not change the JSON envelope, success criteria, or download behavior.
+- `request run --body`, `--headers`, and `--cookies` opt into human-readable response sections; `--headers` also adds the `Transfer:` section with timings and sizes. They display the existing redacted result and escape terminal controls; arbitrary unknown server data remains visible. Received-cookie values are always masked, including `response.cookies` in JSON. These flags do not change the JSON envelope, success criteria, or download behavior.
 - Binary responses omit `body` in JSON and report `bodyKind: "binary"`, byte `size`, normalized `contentType`, and optional sanitized `filename`. No bytes or base64 appear in result envelopes. Text results retain the existing redacted body; collection runs and Runner details report binary metadata only. JSON body captures/assertions fail clearly for binary responses, while status, headers, and timing work normally.
 - Read `status`, `data`, and `errors` from the one JSON envelope. A successful run exits `0`, any completed request failure exits `1`, and a pre-run configuration failure exits `2`, including `request run` failures before execution.
 - `workspace audit` checks registered paths for existence, directory access, and collection-root markers. `--fix` removes invalid paths from global config; authorize this mutation before running it.
@@ -205,15 +205,16 @@ milliseconds and all sizes are bytes. Treat every field as possibly absent.
 | --- | --- |
 | `timings.ttfbMs` | Send start to the final response headers, including OAuth token requests, redirects, and authentication exchanges. |
 | `timings.downloadMs` | Final response headers to the last body byte. The total is `response.timeMs`, which also includes local decoding. |
-| `timings.legs` | One `{ status, ttfbMs }` per exchange with the request URL, in order, such as redirects and NTLM challenges. OAuth token requests are not legs. Present only when there was more than one. |
-| `timings.dnsMs`, `timings.connectMs`, `timings.tlsMs` | Reserved; not measured yet and always absent. |
+| `timings.legs` | One `{ status, ttfbMs }` per exchange with the request URL, in order, such as redirects and NTLM challenges, plus that exchange's `dnsMs`, `connectMs`, and `tlsMs` when measured. OAuth token requests are not legs. Present only when there was more than one. |
+| `timings.dnsMs`, `timings.connectMs`, `timings.tlsMs` | Name lookup, TCP connect, and TLS handshake of the final exchange's connection. Absent, never 0, when the exchange reused a connection; `dnsMs` is absent for an IP address, `tlsMs` for HTTP, and through a proxy only `tlsMs` of an HTTPS target is kept. |
 | `transfer.wireBytes` | Body bytes as received, before decompression, without headers or chunk framing. |
 | `transfer.decodedBytes` | Body bytes after decompression, before redaction, including bytes past a retention cap. |
 | `transfer.encoding` | `Content-Encoding` of a nonempty encoded body, with known secrets redacted. |
 | `transfer.undecoded` | Literal `true` when the encoding is unknown, so the body keeps the raw bytes. |
 
 `request run --headers` prints the same data in a `Transfer:` section after the
-headers. Noodle decodes `gzip`, `deflate`, `br`, and `zstd`, and sends them in
+headers, with a `Phases:` line that shows each unmeasured phase as
+`not available`. Noodle decodes `gzip`, `deflate`, `br`, and `zstd`, and sends them in
 `Accept-Encoding` unless the request sets that header.
 
 Execution groups require `evaluated: boolean` and ordered `results` arrays. An
@@ -255,7 +256,7 @@ skip rows. Stage counts count hook executions, not inherited script blocks.
 | `configuration` | Pre-run collection, selection, data, environment, transport-policy or external-source validation failure. |
 | `execution` | Request preparation/substitution or other request execution failure. |
 | `script` | Failed pre/post invocation or persistence operation. |
-| `transport` | Failed HTTP transport, network-safety refusal or request timeout. |
+| `transport` | Failed HTTP transport, network-safety refusal or request timeout. When the cause is known, `error` names it with its code, such as `requests.send: fetch failed: connection refused by localhost:3000 (ECONNREFUSED)`. The wording is diagnostic text, not a parsing API. |
 | `http` | HTTP status at least 400, even if assertions pass. |
 | `capture` | Failed response capture. |
 | `assertion` | Failed declarative response assertion. |
@@ -327,7 +328,7 @@ the binary checksum and adds Noodle to PATH for the following steps.
 ```yaml
 - uses: noodle-rest/setup-noodle@v1
   with:
-    version: v0.11.0
+    version: v1.1.2
 
 - name: Run API tests
   run: noodle collection run ./api --env ci --reporter junit --output results.xml

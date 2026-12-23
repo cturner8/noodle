@@ -1,15 +1,9 @@
 import { randomUUID } from "node:crypto"
-import {
-  chmod,
-  readFile,
-  rename,
-  stat,
-  unlink,
-  writeFile,
-} from "node:fs/promises"
+import { chmod, readFile, stat, unlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import * as yaml from "../yaml"
 import { lang } from "../lang"
+import { replaceFile } from "../replaceFile"
 import type { CollectionItem } from "../schema"
 import { loadCollection, loadSettings, parseCollectionSettings } from "./load"
 import { saveFolder, saveRequest, saveSettings } from "./save"
@@ -118,7 +112,7 @@ export async function migrateAuthInheritance(
       )
       await writeFile(temporaryPath, next, { encoding: "utf8", mode: 0o600 })
       if (mode !== undefined) await chmod(temporaryPath, mode)
-      await rename(temporaryPath, path)
+      await replaceFile(temporaryPath, path)
     } catch (e) {
       await unlink(temporaryPath).catch(() => {})
       throw e
