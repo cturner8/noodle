@@ -3,6 +3,8 @@ import { env } from "../env"
 import { dirname } from "node:path"
 import type { Environment, SecretStatus } from "../schema"
 import {
+  clearStoredSecretCleanup,
+  deferStoredSecretCleanup,
   deleteStoredSecret,
   getStoredSecret,
   setStoredSecret,
@@ -21,6 +23,7 @@ export interface VarRow {
   secretStatus?: SecretStatus
   valueChanged?: boolean
   copiedProcessValue?: boolean
+  secretStorageUnavailable?: boolean
 }
 
 export interface EnvDraft {
@@ -145,7 +148,10 @@ export interface UseEnvironmentEditorResult {
   revertDraft: () => void
 }
 
-function envToVarRows(environment: Environment): VarRow[] {
+function envToVarRows(
+  environment: Environment,
+  secretStorageUnavailable: ReadonlySet<string> = new Set(),
+): VarRow[] {
   const vars = environment.vars
   const disabledVars = environment.disabledVars ?? {}
   const secretVars = environment.secretVars ?? {}
@@ -167,6 +173,7 @@ function envToVarRows(environment: Environment): VarRow[] {
       secret: true,
       originSecret: true,
       secretStatus: status,
+      secretStorageUnavailable: secretStorageUnavailable.has(key) || undefined,
     })
   }
   return rows
@@ -316,11 +323,13 @@ export function useEnvironmentEditor({
     async (name: string) => {
       const generation = ++loadGenerationRef.current
       try {
+        const unavailableSecrets = new Set<string>()
         const loaded = await env.loadEnvironment(environmentsDir, name, {
           secretReadError: "missing",
+          onSecretReadError: (key) => unavailableSecrets.add(key),
         })
         if (generation !== loadGenerationRef.current) return false
-        const rows = envToVarRows(loaded)
+        const rows = envToVarRows(loaded, unavailableSecrets)
         const nextDraft = {
           name: loaded.name,
           color: loaded.color,
@@ -801,7 +810,17 @@ export function useEnvironmentEditor({
           key: string
           previous: string
         }[] = []
-        const cleanup: { environment: string; key: string }[] = []
+        const cleanup: {
+          environment: string
+          key: string
+          deferred?: boolean
+          expectDeclared?: boolean
+        }[] = []
+        const deferredCleanup: {
+          environment: string
+          key: string
+          expectDeclared?: boolean
+        }[] = []
         try {
           for (const row of curDraft.varRows) {
             const before = originalById.get(row.id)
@@ -885,6 +904,15 @@ export function useEnvironmentEditor({
                 cleanup.push({
                   environment: curOriginal!.name,
                   key: before.key,
+                  deferred: before.secretStorageUnavailable,
+                })
+              }
+              if (destinationChanged && !value) {
+                cleanup.push({
+                  environment: curDraft.name,
+                  key: row.key,
+                  deferred: true,
+                  expectDeclared: true,
                 })
               }
             } else if (before?.secret) {
@@ -904,7 +932,11 @@ export function useEnvironmentEditor({
               before.secret &&
               !curDraft.varRows.some((row) => row.id === before.id)
             ) {
-              cleanup.push({ environment: curOriginal!.name, key: before.key })
+              cleanup.push({
+                environment: curOriginal!.name,
+                key: before.key,
+                deferred: before.secretStorageUnavailable,
+              })
             }
           }
 
@@ -913,6 +945,16 @@ export function useEnvironmentEditor({
           )
 
           for (const target of cleanup) {
+            if (target.deferred) {
+              const added = await deferStoredSecretCleanup(
+                collectionDir,
+                target.environment,
+                target.key,
+                target.expectDeclared,
+              )
+              if (added) deferredCleanup.push(target)
+              continue
+            }
             const previous = await getStoredSecret(
               collectionDir,
               target.environment,
@@ -981,6 +1023,16 @@ export function useEnvironmentEditor({
                 item.environment,
                 item.key,
                 item.previous,
+              ),
+            )
+          }
+          for (const item of deferredCleanup.reverse()) {
+            await attemptRollback(rollbackFailures, () =>
+              clearStoredSecretCleanup(
+                collectionDir,
+                item.environment,
+                item.key,
+                item.expectDeclared,
               ),
             )
           }

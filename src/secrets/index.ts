@@ -11,6 +11,7 @@ import { join } from "node:path"
 import { loadSettings } from "../filestore/load"
 import { saveSettings } from "../filestore/save"
 import { acquireFileLock } from "../fileLock"
+import { replaceFile } from "../replaceFile"
 import type {
   AppProxySettings,
   CollectionProxySettings,
@@ -74,6 +75,193 @@ export function isSecretStorageError(
   error: unknown,
 ): error is SecretStorageError {
   return error instanceof SecretStorageError
+}
+
+interface StoredSecretCleanup {
+  environment: string
+  key: string
+  expectDeclared?: boolean
+}
+
+async function withStoredSecretCleanup<T>(
+  collectionDir: string,
+  operation: (entries: StoredSecretCleanup[]) => Promise<T>,
+  create = false,
+): Promise<T> {
+  const stateDir = join(collectionDir, ".noodle")
+  const file = join(stateDir, "secret-cleanup.json")
+  if (!create) {
+    try {
+      await readFile(file, "utf8")
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return operation([])
+      }
+      throw error
+    }
+  } else {
+    await mkdir(stateDir, { recursive: true })
+  }
+  const lock = await acquireFileLock(join(stateDir, "secret-cleanup"), {
+    lockTimeoutMs: 5000,
+    minBackoffMs: 10,
+    maxBackoffMs: 50,
+  })
+  try {
+    let entries: StoredSecretCleanup[] = []
+    try {
+      const parsed: unknown = JSON.parse(await readFile(file, "utf8"))
+      if (
+        !Array.isArray(parsed) ||
+        parsed.some(
+          (entry: StoredSecretCleanup) =>
+            entry === null ||
+            typeof entry !== "object" ||
+            typeof entry.environment !== "string" ||
+            typeof entry.key !== "string" ||
+            (entry.expectDeclared !== undefined &&
+              typeof entry.expectDeclared !== "boolean"),
+        )
+      ) {
+        throw new Error("invalid pending secret cleanup file")
+      }
+      entries = parsed
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+    }
+    return await operation(entries)
+  } finally {
+    await lock.release()
+  }
+}
+
+async function saveStoredSecretCleanup(
+  collectionDir: string,
+  entries: StoredSecretCleanup[],
+): Promise<void> {
+  const stateDir = join(collectionDir, ".noodle")
+  const file = join(stateDir, "secret-cleanup.json")
+  if (entries.length === 0) {
+    await unlink(file).catch((error) => {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
+    })
+    return
+  }
+  const temporary = join(stateDir, `secret-cleanup.${randomUUID()}.json.tmp`)
+  await writeFile(temporary, `${JSON.stringify(entries)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  })
+  try {
+    await replaceFile(temporary, file)
+  } catch (error) {
+    await unlink(temporary).catch(() => {})
+    throw error
+  }
+}
+
+export async function deferStoredSecretCleanup(
+  collectionDir: string,
+  environment: string,
+  key: string,
+  expectDeclared = false,
+): Promise<boolean> {
+  return withStoredSecretCleanup(
+    collectionDir,
+    async (entries) => {
+      if (
+        entries.some(
+          (entry) =>
+            entry.environment === environment &&
+            entry.key === key &&
+            (entry.expectDeclared ?? false) === expectDeclared,
+        )
+      ) {
+        return false
+      }
+      entries.push({ environment, key, expectDeclared })
+      await saveStoredSecretCleanup(collectionDir, entries)
+      return true
+    },
+    true,
+  )
+}
+
+export async function clearStoredSecretCleanup(
+  collectionDir: string,
+  environment: string,
+  key: string,
+  expectDeclared = false,
+): Promise<void> {
+  await withStoredSecretCleanup(collectionDir, async (entries) => {
+    const remaining = entries.filter(
+      (entry) =>
+        entry.environment !== environment ||
+        entry.key !== key ||
+        (entry.expectDeclared ?? false) !== expectDeclared,
+    )
+    if (remaining.length !== entries.length) {
+      await saveStoredSecretCleanup(collectionDir, remaining)
+    }
+  })
+}
+
+async function isStoredSecretDeclared(
+  collectionDir: string,
+  environment: string,
+  key: string,
+): Promise<boolean> {
+  let content: string
+  try {
+    content = await readFile(
+      join(collectionDir, ".environments", `${environment}.env`),
+      "utf8",
+    )
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false
+    throw error
+  }
+  return content
+    .split("\n")
+    .some((line) => line.replace(/\r$/, "").trim() === `# @secret ${key}`)
+}
+
+async function drainStoredSecretCleanup(
+  collectionDir: string,
+  environment: string,
+  key: string,
+): Promise<void> {
+  await withStoredSecretCleanup(collectionDir, async (entries) => {
+    const candidates = entries.filter(
+      (entry) => entry.environment === environment && entry.key === key,
+    )
+    if (candidates.length === 0) return
+    const declared = await isStoredSecretDeclared(
+      collectionDir,
+      environment,
+      key,
+    )
+    const pending = candidates.find(
+      (entry) => (entry.expectDeclared ?? false) === declared,
+    )
+    if (!pending) return
+    const collectionId = await ensureCollectionId(collectionDir)
+    try {
+      await backend().delete({
+        service: SECRET_SERVICE,
+        name: secretAccount(collectionId, environment, key),
+      })
+    } catch (error) {
+      throw storageError("delete", error)
+    }
+    const remaining = entries.filter(
+      (entry) =>
+        entry.environment !== environment ||
+        entry.key !== key ||
+        (entry.expectDeclared ?? false) !== (pending.expectDeclared ?? false),
+    )
+    await saveStoredSecretCleanup(collectionDir, remaining)
+  })
 }
 
 export function secretAccount(
@@ -396,6 +584,7 @@ export async function getStoredSecret(
   environment: string,
   key: string,
 ): Promise<string | null> {
+  await drainStoredSecretCleanup(collectionDir, environment, key)
   const collectionId = await ensureCollectionId(collectionDir)
   try {
     return await backend().get({
@@ -414,6 +603,7 @@ export async function setStoredSecret(
   value: string,
 ): Promise<void> {
   if (value.length === 0) throw new Error("secret value must not be empty")
+  await drainStoredSecretCleanup(collectionDir, environment, key)
   const collectionId = await ensureCollectionId(collectionDir)
   try {
     await backend().set({
@@ -432,6 +622,7 @@ export async function deleteStoredSecret(
   environment: string,
   key: string,
 ): Promise<boolean> {
+  await drainStoredSecretCleanup(collectionDir, environment, key)
   const collectionId = await ensureCollectionId(collectionDir)
   try {
     return await backend().delete({

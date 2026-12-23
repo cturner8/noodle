@@ -9,6 +9,7 @@ import { validateFilenameSegment } from "../userPath"
 export interface LoadEnvironmentOptions {
   resolveSecrets?: boolean
   secretReadError?: "throw" | "missing"
+  onSecretReadError?: (key: string) => void
 }
 
 function setOwn<T>(record: Record<string, T>, key: string, value: T): void {
@@ -190,6 +191,7 @@ export async function loadEnvironment(
       ) {
         throw error
       }
+      options.onSecretReadError?.(key)
       resolved = { status: "missing" }
     }
     setOwn(secretVars, key, resolved.status)
