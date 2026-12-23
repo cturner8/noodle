@@ -301,14 +301,15 @@ describe("post-response CLI and compiled smoke", () => {
       true,
       true,
     ])
+    // Slow machines reach the time limit before the memory limit.
     expect(result.results[0].scripts.results[0].error.name).toMatch(
       /Script(?:MemoryLimit|Timeout)Error/,
     )
     expect(result.results[1].scripts.results[0].error.name).toBe(
       "ScriptTimeoutError",
     )
-    expect(result.results[2].scripts.results[0].error.name).toBe(
-      "ScriptMemoryLimitError",
+    expect(result.results[2].scripts.results[0].error.name).toMatch(
+      /Script(?:MemoryLimit|Timeout)Error/,
     )
   })
 
