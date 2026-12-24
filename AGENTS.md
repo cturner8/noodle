@@ -385,12 +385,12 @@ Text history remains compatible. Add no request YAML fields for response handlin
 
 ## Distribution
 
-| Method                            | Command                                                                                         |
-| --------------------------------- | ----------------------------------------------------------------------------------------------- |
-| **curl**                          | `curl -LsSf https://raw.githubusercontent.com/noodle-rest/noodle/main/scripts/install.sh \| sh` |
-| **Homebrew**                      | `brew install noodle`                                                                           |
-| **PowerShell (Windows x64 beta)** | `irm https://raw.githubusercontent.com/noodle-rest/noodle/main/scripts/install.ps1 \| iex`      |
-| **Source**                        | `bun install && bun run build:bin`                                                              |
+| Method | Command |
+|--------|---------|
+| **curl** | `curl -LsSf https://raw.githubusercontent.com/noodle-rest/noodle/main/scripts/install.sh \| sh` |
+| **Homebrew** | `brew install noodle` |
+| **PowerShell (Windows x64 beta)** | `irm https://raw.githubusercontent.com/noodle-rest/noodle/main/scripts/install.ps1 \| iex` |
+| **Source** | `bun install && bun run build:bin` |
 
 - Install script at `scripts/install.sh` — detects OS/arch, downloads and verifies the binary from GitHub Releases
 - Homebrew core formula is the source of truth (`https://formulae.brew.sh/formula/noodle`); old `wilfredinni/noodle` tap is retired with `tap_migrations.json` → `homebrew/core`. See `packaging/homebrew/README.md` for migration (`brew reinstall` + `brew untap wilfredinni/noodle`).
@@ -445,188 +445,180 @@ Text history remains compatible. Add no request YAML fields for response handlin
 ## Keybindings (defaults; customizable via `~/.config/noodle/keybinds.yml`)
 
 All except `fixed` keys can be overridden in YAML:
-
 ```yaml
 env_cycle: ctrl+u
 command_palette: ctrl+p
 ```
 
 ### Global (always active, gated on `!helpVisible`)
-
-| Key                 | Action                                                                                              |
-| ------------------- | --------------------------------------------------------------------------------------------------- |
-| `Tab` / `Shift+Tab` | Cycle focus (sidebar → URL bar → request → response)                                                |
-| `Ctrl+Return`       | Send request                                                                                        |
-| `Ctrl+S`            | Save request to disk                                                                                |
-| `Ctrl+N`            | New request                                                                                         |
-| `Ctrl+K`            | Clone request                                                                                       |
-| `Ctrl+W`            | Delete request                                                                                      |
-| `Ctrl+U`            | Cycle environment                                                                                   |
-| `F3`                | Open environment editor                                                                             |
-| `F4`                | Open Settings                                                                                       |
-| `Ctrl+P`            | Open command palette                                                                                |
-| `Ctrl+F`            | Find request                                                                                        |
-| `Ctrl+L`            | Toggle layout (stacked / side-by-side)                                                              |
-| `Ctrl+B`            | Toggle sidebar (open / closed)                                                                      |
-| `F2`                | Expand/collapse focused pane                                                                        |
-| `F5`                | Open collection Runner                                                                              |
-| `F1`                | Toggle help overlay                                                                                 |
-| `Ctrl+T`            | Open theme picker                                                                                   |
-| `Ctrl+E`            | Edit request in overlay                                                                             |
-| `Ctrl+Alt+E`        | Edit request YAML in overlay                                                                        |
-| `Ctrl+Alt+B`        | Copy response body (binary: base64, up to 1 MiB)                                                    |
-| `Ctrl+Alt+S`        | Save live binary response file (focused response Body tab)                                          |
-| `Ctrl+Alt+O`        | Open saved binary response in default app (focused response Body tab)                               |
-| `Ctrl+Alt+D`        | Copy binary response metadata: status, content type, size, filename (focused response Body tab)     |
-| `Enter`             | Expand or hide the large value placeholder on the cursor line (Source) or selected row (Visual)     |
-| `Ctrl+Alt+Y`        | Copy the original large value at the cursor or selected row (response Body tab)                     |
-| `Ctrl+Alt+V`        | Save the large value at the cursor or selected row to a file; base64 is decoded (response Body tab) |
-| `m`                 | Toggle Source / Visual (response Body tab focused)                                                  |
-| `/`                 | Filter the focused Body tab with JSONPath in Source or text search in Visual                        |
-| `Tab` / `Shift+Tab` | While the Body filter is open, switch between the filter input and the filtered results             |
-| `Ctrl+Alt+N`        | New folder                                                                                          |
-| `Ctrl+O`            | Open collection switcher                                                                            |
-| `Ctrl+Z`            | Undo all unsaved changes                                                                            |
-| `g`                 | Enter jump mode (press a hint letter to focus that element; `Esc` exits)                            |
-| `e`                 | Open environment picker                                                                             |
-| `Ctrl+C`            | Quit (copies selection first if text is selected)                                                   |
+| Key | Action |
+|-----|--------|
+| `Tab` / `Shift+Tab` | Cycle focus (sidebar → URL bar → request → response) |
+| `Ctrl+Return` | Send request |
+| `Ctrl+S` | Save request to disk |
+| `Ctrl+N` | New request |
+| `Ctrl+K` | Clone request |
+| `Ctrl+W` | Delete request |
+| `Ctrl+U` | Cycle environment |
+| `F3` | Open environment editor |
+| `F4` | Open Settings |
+| `Ctrl+P` | Open command palette |
+| `Ctrl+F` | Find request |
+| `Ctrl+L` | Toggle layout (stacked / side-by-side) |
+| `Ctrl+B` | Toggle sidebar (open / closed) |
+| `F2` | Expand/collapse focused pane |
+| `F5` | Open collection Runner |
+| `F1` | Toggle help overlay |
+| `Ctrl+T` | Open theme picker |
+| `Ctrl+E` | Edit request in overlay |
+| `Ctrl+Alt+E` | Edit request YAML in overlay |
+| `Ctrl+Alt+B` | Copy response body (binary: base64, up to 1 MiB) |
+| `Ctrl+Alt+S` | Save live binary response file (focused response Body tab) |
+| `Ctrl+Alt+O` | Open saved binary response in default app (focused response Body tab) |
+| `Ctrl+Alt+D` | Copy binary response metadata: status, content type, size, filename (focused response Body tab) |
+| `Enter` | Expand or hide the large value placeholder on the cursor line (Source) or selected row (Visual) |
+| `Ctrl+Alt+Y` | Copy the original large value at the cursor or selected row (response Body tab) |
+| `Ctrl+Alt+V` | Save the large value at the cursor or selected row to a file; base64 is decoded (response Body tab) |
+| `m` | Toggle Source / Visual (response Body tab focused) |
+| `/` | Filter the focused Body tab with JSONPath in Source or text search in Visual |
+| `Tab` / `Shift+Tab` | While the Body filter is open, switch between the filter input and the filtered results |
+| `Ctrl+Alt+N` | New folder |
+| `Ctrl+O` | Open collection switcher |
+| `Ctrl+Z` | Undo all unsaved changes |
+| `g` | Enter jump mode (press a hint letter to focus that element; `Esc` exits) |
+| `e` | Open environment picker |
+| `Ctrl+C` | Quit (copies selection first if text is selected) |
 
 In browse or empty mode, collection-only actions above are unavailable. Command palette still exposes inspection, reload, layout, theme, help, and collection initialization actions.
 
 The command palette also provides **Run Collection** or **Run Folder**, **Import Collection** (as a new collection or into the current collection), **Export Collection** (OpenAPI or Postman), **Import cURL Request**, **Generate Code**, **Install Noodle skill**, direct application and collection Settings categories, and actions to open the active collection or Noodle settings directory in a detected external editor. For an effective OAuth 2.0 request it also provides actions to fetch or authorize, copy, and clear the current token. Code generation supports choosing a language and library, and can optionally interpolate the active environment, but is unavailable for NTLM, AWS SigV4, OAuth 1.0a, and OAuth 2.0 requests. Save pending changes before importing into the current collection.
 
 ### Jump mode (leader-key focus jumps)
-
 Activated by `jump_mode` (default `g`). Shows `[letter]` hints on each focusable element; press a letter to focus that element, or `Esc` to cancel. Non-matching keys are swallowed (mode stays active).
 
-| Letter | Target                                                 |
-| ------ | ------------------------------------------------------ |
-| `s`    | Sidebar pane                                           |
-| `m`    | URL bar method select / Folder General tab             |
-| `u`    | URL bar URL field                                      |
-| `h`    | Request Headers tab / Folder Headers tab               |
-| `p`    | Request Params tab                                     |
-| `x`    | Request Path tab                                       |
-| `b`    | Request Body tab                                       |
-| `a`    | Request Auth tab / Folder Auth tab                     |
-| `v`    | Request Assert tab                                     |
-| `c`    | Request Capture tab                                    |
-| `d`    | Request / Folder Pre Script tab (when visible)         |
-| `f`    | Request / Folder Post Script tab (when visible)        |
-| `j`    | Request / Folder Tests tab (when visible)              |
-| `t`    | Request Settings tab                                   |
-| `o`    | Request / Folder optional-tab menu (`+`, when visible) |
-| `r`    | Response Body tab                                      |
-| `e`    | Response Headers tab                                   |
-| `n`    | Response Network tab                                   |
-| `l`    | Response Timeline tab                                  |
-| `k`    | Response Cookies tab                                   |
-| `i`    | Response Results tab                                   |
-| `z`    | Response Console tab (when logs make it visible)       |
-| `y`    | Folder Activity tab                                    |
+| Letter | Target |
+|--------|--------|
+| `s` | Sidebar pane |
+| `m` | URL bar method select / Folder General tab |
+| `u` | URL bar URL field |
+| `h` | Request Headers tab / Folder Headers tab |
+| `p` | Request Params tab |
+| `x` | Request Path tab |
+| `b` | Request Body tab |
+| `a` | Request Auth tab / Folder Auth tab |
+| `v` | Request Assert tab |
+| `c` | Request Capture tab |
+| `d` | Request / Folder Pre Script tab (when visible) |
+| `f` | Request / Folder Post Script tab (when visible) |
+| `j` | Request / Folder Tests tab (when visible) |
+| `t` | Request Settings tab |
+| `o` | Request / Folder optional-tab menu (`+`, when visible) |
+| `r` | Response Body tab |
+| `e` | Response Headers tab |
+| `n` | Response Network tab |
+| `l` | Response Timeline tab |
+| `k` | Response Cookies tab |
+| `i` | Response Results tab |
+| `z` | Response Console tab (when logs make it visible) |
+| `y` | Folder Activity tab |
 
 > the sidebar jump still works even when it is collapsed
 
 When a folder is selected, the folder targets replace the request and response
 targets:
 
-| Letter | Folder target                         |
-| ------ | ------------------------------------- |
-| `s`    | Sidebar pane                          |
-| `m`    | General tab                           |
-| `h`    | Headers tab                           |
-| `a`    | Auth tab                              |
-| `d`    | Pre Script tab (when visible)         |
-| `f`    | Post Script tab (when visible)        |
-| `j`    | Tests tab (when visible)              |
-| `o`    | Optional-tab menu (`+`, when visible) |
-| `y`    | Activity tab                          |
+| Letter | Folder target |
+|--------|---------------|
+| `s` | Sidebar pane |
+| `m` | General tab |
+| `h` | Headers tab |
+| `a` | Auth tab |
+| `d` | Pre Script tab (when visible) |
+| `f` | Post Script tab (when visible) |
+| `j` | Tests tab (when visible) |
+| `o` | Optional-tab menu (`+`, when visible) |
+| `y` | Activity tab |
 
 In the environment editor, only these environment targets are available:
 
-| Letter | Environment target    |
-| ------ | --------------------- |
-| `s`    | Environment sidebar   |
-| `m`    | Environment name      |
-| `c`    | Environment color     |
-| `v`    | Environment variables |
+| Letter | Environment target |
+|--------|--------------------|
+| `s` | Environment sidebar |
+| `m` | Environment name |
+| `c` | Environment color |
+| `v` | Environment variables |
 
 In the cookie jar, only these cookie jar targets are available:
 
 | Letter | Cookie jar target |
-| ------ | ----------------- |
-| `s`    | Domain sidebar    |
-| `c`    | Cookie list       |
+|--------|-------------------|
+| `s` | Domain sidebar |
+| `c` | Cookie list |
 
 ### Browse mode (request pane focused, not editing)
-
-| Key            | Action                                                 |
-| -------------- | ------------------------------------------------------ |
-| `↑/↓/←/→`      | Navigate fields                                        |
-| `Home` / `End` | Jump to first / last field                             |
-| `Return`       | Enter edit mode                                        |
-| `Escape`       | Exit browse mode                                       |
-| `Space`        | Toggle header/param/assertion/capture enabled/disabled |
-| `Ctrl+T`       | Toggle form entry text/file (browse context)           |
-| `Ctrl+D`       | Revert current field                                   |
-| `Ctrl+R`       | Revert all fields                                      |
+| Key | Action |
+|-----|--------|
+| `↑/↓/←/→` | Navigate fields |
+| `Home` / `End` | Jump to first / last field |
+| `Return` | Enter edit mode |
+| `Escape` | Exit browse mode |
+| `Space` | Toggle header/param/assertion/capture enabled/disabled |
+| `Ctrl+T` | Toggle form entry text/file (browse context) |
+| `Ctrl+D` | Revert current field |
+| `Ctrl+R` | Revert all fields |
 
 ### Edit mode (editing a field value)
-
-| Key      | Action             |
-| -------- | ------------------ |
-| `Return` | Commit edit        |
-| `Escape` | Cancel edit        |
-| `Tab`    | Move to next field |
+| Key | Action |
+|-----|--------|
+| `Return` | Commit edit |
+| `Escape` | Cancel edit |
+| `Tab` | Move to next field |
 
 ### Code editor (YAML overlay, JSON/XML bodies, and inline JavaScript)
-
-| Key                       | Action                                            |
-| ------------------------- | ------------------------------------------------- |
-| `Ctrl+G`                  | Toggle fold at current line                       |
-| `Ctrl+Space`              | Script completion / parameter help                |
-| `Ctrl+Alt+F`              | Format inline JavaScript or JSON request body     |
-| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo editor changes                        |
-| `Shift+Return`            | Insert newline                                    |
-| `Home` / `End`            | Start / end of the current line (`Shift` selects) |
-| `Ctrl+Home` / `Ctrl+End`  | Start / end of the buffer (`Shift` selects)       |
+| Key | Action |
+|-----|--------|
+| `Ctrl+G` | Toggle fold at current line |
+| `Ctrl+Space` | Script completion / parameter help |
+| `Ctrl+Alt+F` | Format inline JavaScript or JSON request body |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo editor changes |
+| `Shift+Return` | Insert newline |
+| `Home` / `End` | Start / end of the current line (`Shift` selects) |
+| `Ctrl+Home` / `Ctrl+End` | Start / end of the buffer (`Shift` selects) |
 
 Use `Ctrl+Alt+X` on an external script to open its validated file in the configured editor. On a request script tab, `Ctrl+Alt+R` shows the active phase's inherited execution order.
 
 Bulk fold and unfold actions are configurable in Shortcuts and unbound by default.
 
 ### Help overlay
-
-| Key                   | Action               |
-| --------------------- | -------------------- |
-| `↑/↓` or `j/k`        | Scroll               |
-| `PageUp` / `PageDown` | Page scroll          |
-| `Home` / `End`        | Jump to top / bottom |
+| Key | Action |
+|-----|--------|
+| `↑/↓` or `j/k` | Scroll |
+| `PageUp` / `PageDown` | Page scroll |
+| `Home` / `End` | Jump to top / bottom |
 
 ### Env editor mode
-
-| Key      | Action                                                        |
-| -------- | ------------------------------------------------------------- |
-| `Ctrl+S` | Save environment                                              |
-| `Ctrl+N` | Create new environment                                        |
-| `Ctrl+K` | Clone selected environment                                    |
-| `Ctrl+W` | Delete selected environment                                   |
-| `s`      | Toggle secure storage for the selected variable (browse mode) |
-| `r`      | Reveal or mask the selected secret (browse mode)              |
+| Key | Action |
+|-----|--------|
+| `Ctrl+S` | Save environment |
+| `Ctrl+N` | Create new environment |
+| `Ctrl+K` | Clone selected environment |
+| `Ctrl+W` | Delete selected environment |
+| `s` | Toggle secure storage for the selected variable (browse mode) |
+| `r` | Reveal or mask the selected secret (browse mode) |
 
 ### Collection Runner mode
 
-| Key                           | Action                                                                     |
-| ----------------------------- | -------------------------------------------------------------------------- |
-| `Tab` / `Shift+Tab`           | Move between options and requests                                          |
-| `↑/↓`                         | Select an option, request, folder, or result row                           |
-| `Space`                       | Toggle the selected request or folder                                      |
-| `Enter`                       | Activate an option or expand a result row                                  |
-| `r`                           | Start the configured run from options                                      |
-| `s`                           | Stop the active run, including from its detail overlay                     |
+| Key | Action |
+|-----|--------|
+| `Tab` / `Shift+Tab` | Move between options and requests |
+| `↑/↓` | Select an option, request, folder, or result row |
+| `Space` | Toggle the selected request or folder |
+| `Enter` | Activate an option or expand a result row |
+| `r` | Start the configured run from options |
+| `s` | Stop the active run, including from its detail overlay |
 | `o` in settled result details | Open the request or selected result's source; choose an origin when needed |
-| `←`                           | Return from results to configuration                                       |
-| `Esc`                         | Leave the Runner while the active run continues                            |
+| `←` | Return from results to configuration |
+| `Esc` | Leave the Runner while the active run continues |
 
 Results update per execution, with pending, running, passed, failed, skipped,
 and cancelled states keyed by request and dataset iteration. Completed details
@@ -651,19 +643,19 @@ keyboard, palette, and mouse paths; read-only browsing and appearance remain ava
 
 ### Cookie jar mode
 
-| Key          | Action                                                                                    |
-| ------------ | ----------------------------------------------------------------------------------------- |
-| `↑/↓`        | Select domain (sidebar) or cookie (list)                                                  |
-| `Ctrl+N`     | Add a cookie (modal form: name, value, domain, path, expires, secure, httpOnly, sameSite) |
-| `Ctrl+E`     | Edit the selected cookie                                                                  |
-| `Enter`      | Expand or collapse the selected cookie                                                    |
-| `Ctrl+Alt+B` | Copy the selected cookie as `name=value`                                                  |
-| `/`          | Filter the cookie list (`Esc` clears, `Enter` keeps)                                      |
-| `Ctrl+W`     | Delete all cookies for the selected domain (confirms)                                     |
-| `Ctrl+D`     | Delete the selected cookie (confirms)                                                     |
-| `Ctrl+Alt+W` | Clear the entire cookie jar (confirms and backs up unreadable storage)                    |
-| `r`          | Retry unavailable cookie storage                                                          |
-| `Esc`        | Close the cookie jar view                                                                 |
+| Key | Action |
+|-----|--------|
+| `↑/↓` | Select domain (sidebar) or cookie (list) |
+| `Ctrl+N` | Add a cookie (modal form: name, value, domain, path, expires, secure, httpOnly, sameSite) |
+| `Ctrl+E` | Edit the selected cookie |
+| `Enter` | Expand or collapse the selected cookie |
+| `Ctrl+Alt+B` | Copy the selected cookie as `name=value` |
+| `/` | Filter the cookie list (`Esc` clears, `Enter` keeps) |
+| `Ctrl+W` | Delete all cookies for the selected domain (confirms) |
+| `Ctrl+D` | Delete the selected cookie (confirms) |
+| `Ctrl+Alt+W` | Clear the entire cookie jar (confirms and backs up unreadable storage) |
+| `r` | Retry unavailable cookie storage |
+| `Esc` | Close the cookie jar view |
 
 The cookie jar is opened from the command palette (**Cookies**). It captures `Set-Cookie` response headers and re-sends matching cookies on later requests (per redirect hop; user-authored Cookie headers win on name conflicts). The response pane's Cookies tab lists cookies sent on the final request leg and the final response's `Set-Cookie` entries. One jar per collection, stored encrypted at `~/.config/noodle/cookies/<collection_id>.json` with the key in the OS vault; falls back to plaintext `0600` on macOS/Linux when the vault is unavailable. Windows requires vault-backed encryption and rejects plaintext jars; unavailable storage is preserved until an explicit backup-backed reset. Controlled per collection via `cookies.enabled` in `settings.yml` (default on), per request via `sendCookies: false` in request YAML, and honored by `collection run` / `request run`. Per-request suppression prevents sending jar cookies but still captures response cookies.
 
@@ -706,7 +698,6 @@ This project has a knowledge graph at graphify-out/ with god nodes, community st
 When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
 
 Rules:
-
 - For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
 - Dirty graphify-out/ files are expected after hooks or incremental updates; dirty graph files are not a reason to skip graphify. Only skip graphify if the task is about stale or incorrect graph output, or the user explicitly says not to use it.
 - If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
