@@ -879,7 +879,7 @@ export function useEnvironmentEditor({
                 })
               }
               if (
-                before?.secret &&
+                before?.secretStatus === "keychain" &&
                 (before.key !== row.key || curOriginal?.name !== curDraft.name)
               ) {
                 cleanup.push({

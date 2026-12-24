@@ -265,6 +265,71 @@ describe("useEnvironmentEditor onEnvsChanged callback", () => {
     expect(await getStoredSecret(root, "renamed", "TOKEN")).toBeNull()
   })
 
+  it("renames a declared-only secret key without accessing unavailable storage", async () => {
+    const memory = memoryBackend()
+    setSecretBackendForTests(memory)
+    await env.saveEnvironment(dir, {
+      name: "alpha",
+      vars: {},
+      secretVars: { TOKEN: "missing" },
+    })
+    await setStoredSecret(root, "alpha", "TOKEN", "inaccessible-old-value")
+    await setStoredSecret(
+      root,
+      "alpha",
+      "RENAMED_TOKEN",
+      "inaccessible-destination-value",
+    )
+    const get = mock(async () => {
+      throw new Error("backend unavailable")
+    })
+    const set = mock(async () => {
+      throw new Error("backend unavailable")
+    })
+    const remove = mock(async () => {
+      throw new Error("backend unavailable")
+    })
+    setSecretBackendForTests({ get, set, delete: remove })
+    const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
+      current: null,
+    }
+    const { renderOnce } = await testRender(
+      <ThemeProvider activeIndex={0} previewIndex={null}>
+        <Harness onEnvsChanged={() => {}} editorRef={ref} />
+      </ThemeProvider>,
+      { width: 40, height: 12 },
+    )
+    await waitForDraft(ref, renderOnce)
+    get.mockClear()
+    set.mockClear()
+    remove.mockClear()
+
+    act(() => ref.current!.activateVar(0, false, "key"))
+    await renderOnce()
+    act(() => ref.current!.setEditKey("RENAMED_TOKEN"))
+    await renderOnce()
+    act(() => ref.current!.commitEdit())
+    await renderOnce()
+    await act(async () => ref.current!.save())
+    await renderOnce()
+
+    expect(ref.current!.error).toBeNull()
+    expect(get).not.toHaveBeenCalled()
+    expect(set).not.toHaveBeenCalled()
+    expect(remove).not.toHaveBeenCalled()
+    const content = await readFile(join(dir, "alpha.env"), "utf8")
+    expect(content).toContain("# @secret RENAMED_TOKEN\nRENAMED_TOKEN=\n")
+    expect(content).not.toContain("# @secret TOKEN")
+
+    setSecretBackendForTests(memory)
+    expect(await getStoredSecret(root, "alpha", "TOKEN")).toBe(
+      "inaccessible-old-value",
+    )
+    expect(await getStoredSecret(root, "alpha", "RENAMED_TOKEN")).toBe(
+      "inaccessible-destination-value",
+    )
+  })
+
   it("keeps edits made while a save waits for the environment lock", async () => {
     const ref: { current: ReturnType<typeof useEnvironmentEditor> | null } = {
       current: null,
