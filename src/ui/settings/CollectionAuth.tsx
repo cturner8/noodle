@@ -128,12 +128,6 @@ export function CollectionAuth({
           }
           return
         }
-        if (event.name === "escape") {
-          event.preventDefault()
-          event.stopPropagation()
-          onExit()
-          return
-        }
         if (["up", "down", "home", "end"].includes(event.name)) {
           event.preventDefault()
           event.stopPropagation()

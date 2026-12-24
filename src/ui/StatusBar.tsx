@@ -195,7 +195,10 @@ export function StatusBar(input: {
   const displayHints = (segments: HintSegment[]) =>
     showHintLabels
       ? segments
-      : segments.map((segment) => ({ ...segment, word: "" }))
+      : segments.map((segment) =>
+          // A hint without a shortcut would otherwise be an invisible gap.
+          segment.key ? { ...segment, word: "" } : segment,
+        )
 
   const sendSegment =
     view === "main" &&

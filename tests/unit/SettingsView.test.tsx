@@ -45,6 +45,7 @@ function Harness({
   onExternalEditorChange = () => {},
   onFormatOnSaveChange = () => {},
   appProxy = { mode: "system" },
+  onProxyChange = () => true,
   initialCollectionSettings = {},
   activeThemeIndex = 0,
   keybinds = bindingDefaults(),
@@ -72,6 +73,7 @@ function Harness({
   onExternalEditorChange?: (editor: ExternalEditorId) => void
   onFormatOnSaveChange?: (value: boolean) => void
   appProxy?: AppProxySettings
+  onProxyChange?: (scope: "app" | "collection") => boolean
   initialCollectionSettings?: CollectionSettings
   activeThemeIndex?: number
   keybinds?: ReturnType<typeof bindingDefaults>
@@ -107,6 +109,7 @@ function Harness({
       collectionName={collectionSettings.name}
       collectionDescription={collectionSettings.description}
       timelineMaxEntries={collectionSettings.timelineMaxEntries}
+      collectionTls={collectionSettings.tls}
       noProxy={false}
       envNames={["development", "production"]}
       activeEnvName="development"
@@ -115,7 +118,9 @@ function Harness({
       activeCollectionDir="/tmp/one"
       onScopeChange={(next) => {
         setScope(next)
-        setCategory(next === "global" ? "appearance" : "general")
+        // The app remembers a category per scope, so Proxy can stay open.
+        if (category !== "network")
+          setCategory(next === "global" ? "appearance" : "general")
       }}
       onCategoryChange={(next) => {
         onCategoryVisited(next)
@@ -130,8 +135,8 @@ function Harness({
       onLayoutChange={() => true}
       onConfirmUndoAllChange={() => {}}
       onExternalEditorChange={onExternalEditorChange}
-      onAppProxyChange={() => true}
-      onCollectionProxyChange={() => true}
+      onAppProxyChange={() => onProxyChange("app")}
+      onCollectionProxyChange={() => onProxyChange("collection")}
       onCollectionSettingsChange={(patch) => {
         if (!onCollectionSettingsChange(patch)) return false
         setCollectionSettings((current) => ({ ...current, ...patch }))
@@ -152,7 +157,7 @@ function Harness({
 }
 
 describe("SettingsView", () => {
-  it("offers Format on Save off by default and toggles it by keyboard", async () => {
+  it("offers Format on save off by default and toggles it by keyboard", async () => {
     const { keymap, host, cleanup } = setupKeymap()
     const changes: boolean[] = []
     const h = await testRender(
@@ -168,7 +173,7 @@ describe("SettingsView", () => {
       { width: 90, height: 24 },
     )
     await h.renderOnce()
-    expect(h.captureCharFrame()).toContain("Format on Save")
+    expect(h.captureCharFrame()).toContain("Format on save")
     await act(async () => host.press("end"))
     await act(async () => host.press("space"))
     expect(changes).toEqual([true])
@@ -197,7 +202,7 @@ describe("SettingsView", () => {
       expect(frame).toContain("Proxy")
       expect(frame).not.toContain("Network")
       expect(frame).toContain("Theme")
-      expect(frame).not.toContain("Settings")
+      expect(frame).toMatch(/─ Settings ─+┐.*─ Appearance ─+┐/)
       expect(frame).not.toContain("Auto-save")
       expect(frame).toContain("Choose how Noodle")
       if (size.width === 110) {
@@ -205,7 +210,7 @@ describe("SettingsView", () => {
         const sectionDescriptionLine = lines.findIndex((line) =>
           line.includes("Choose how Noodle looks"),
         )
-        expect(sectionDescriptionLine).toBe(2)
+        expect(sectionDescriptionLine).toBe(1)
         const themeLine = lines.findIndex((line) => line.includes("Theme"))
         const selectLine = lines.findIndex(
           (line, index) => index >= themeLine && line.includes("aura"),
@@ -420,7 +425,7 @@ describe("SettingsView", () => {
   })
 
   it("keeps printable Runner shortcuts literal in settings text fields", async () => {
-    const { keymap, cleanup } = setupKeymap()
+    const { keymap, host, cleanup } = setupKeymap()
     const patches: unknown[] = []
     const dispose = keymap.registerLayer({
       commands: [
@@ -452,6 +457,7 @@ describe("SettingsView", () => {
       { width: 90, height: 26 },
     )
     await h.renderOnce()
+    await act(async () => host.press("return"))
     await act(async () => h.mockInput.typeText("xx"))
     expect(patches).toEqual([])
     await h.renderOnce()
@@ -496,6 +502,7 @@ describe("SettingsView", () => {
       )
       await h.renderOnce()
       for (let i = 0; i < index; i++) await act(async () => host.press("tab"))
+      await act(async () => host.press("return"))
       if (index === 2) {
         await act(async () => h.mockInput.pressBackspace())
         await act(async () => h.mockInput.pressBackspace())
@@ -558,9 +565,12 @@ describe("SettingsView", () => {
         { width: 110, height: 30 },
       )
       await h.renderOnce()
-      if (category === "general")
+      if (category === "general") {
+        await act(async () => host.press("return"))
         await act(async () => h.mockInput.typeText("pending draft"))
-      else {
+        await act(async () => h.renderOnce())
+        expect(h.captureCharFrame()).toContain("pending draft")
+      } else {
         await act(async () => host.press("end"))
         await act(async () => host.press("return"))
         await act(async () => host.press("f1"))
@@ -604,8 +614,10 @@ describe("SettingsView", () => {
     )
     await renderOnce()
 
+    await act(async () => host.press("return"))
     await act(async () => mockInput.typeText("Payments API"))
     await act(async () => host.press("tab"))
+    await act(async () => host.press("return"))
     await act(async () => mockInput.typeText("First line"))
     await act(async () => host.press("return"))
     await act(async () => mockInput.typeText("Second line"))
@@ -621,7 +633,7 @@ describe("SettingsView", () => {
   })
 
   it("keeps ordinary inputs inline while preserving the description surface", async () => {
-    const { keymap, cleanup } = setupKeymap()
+    const { keymap, host, cleanup } = setupKeymap()
     const { renderOnce, renderer } = await testRender(
       <KeymapProvider keymap={keymap}>
         <ThemeProvider activeIndex={0} previewIndex={null}>
@@ -636,14 +648,19 @@ describe("SettingsView", () => {
     )
     await renderOnce()
 
+    await act(async () => host.press("return"))
     const nameInput = renderer.root.findDescendantById(
-      "settings-collection-name-input",
+      "settings-collection-name-field-input",
     ) as InputRenderable
-    const descriptionInput = renderer.root.findDescendantById(
-      "settings-collection-description-input",
-    ) as TextareaRenderable
     expect(nameInput.backgroundColor.a).toBe(0)
-    expect(descriptionInput.backgroundColor.a).toBeGreaterThan(0)
+    await act(async () => host.press("tab"))
+    await act(async () => host.press("return"))
+    const descriptionInput = renderer.root.findDescendantById(
+      "settings-collection-description-field-input",
+    ) as TextareaRenderable
+    expect(
+      (descriptionInput.parent as BoxRenderable).backgroundColor.a,
+    ).toBeGreaterThan(0)
     cleanup()
   })
 
@@ -669,20 +686,22 @@ describe("SettingsView", () => {
     await renderOnce()
     await act(async () => host.press("tab"))
     await act(async () => host.press("tab"))
-    await act(async () => host.press("backspace"))
-    await act(async () => host.press("backspace"))
+    await act(async () => host.press("return"))
+    await act(async () => mockInput.pressBackspace())
+    await act(async () => mockInput.pressBackspace())
     await act(async () => mockInput.typeText("-1"))
     await act(async () => host.press("tab"))
     await renderOnce()
 
     expect(patches).toEqual([])
     expect(captureCharFrame()).toContain("non-negative")
+    expect(captureCharFrame()).toContain("Timeline entries: -1")
     expect(captureCharFrame()).toContain("blank for")
     expect(captureCharFrame()).toContain("50.")
     cleanup()
   })
 
-  it("closes with Escape and discards an invalid timeline retention", async () => {
+  it("cancels an edit with Escape before closing with it", async () => {
     const { keymap, host, cleanup } = setupKeymap()
     let closed = false
     const patches: Array<Partial<CollectionSettings>> = []
@@ -706,9 +725,12 @@ describe("SettingsView", () => {
     await renderOnce()
     await act(async () => host.press("tab"))
     await act(async () => host.press("tab"))
-    await act(async () => host.press("backspace"))
-    await act(async () => host.press("backspace"))
-    await act(async () => mockInput.typeText("-1"))
+    await act(async () => host.press("return"))
+    await act(async () => mockInput.pressBackspace())
+    await act(async () => mockInput.pressBackspace())
+    await act(async () => mockInput.typeText("75"))
+    await act(async () => host.press("escape"))
+    expect(closed).toBe(false)
     await act(async () => host.press("escape"))
 
     expect(closed).toBe(true)
@@ -814,9 +836,14 @@ describe("SettingsView", () => {
       { width: 90, height: 24 },
     )
     await renderOnce()
+    // The register field has no path to remove, and must not crash.
+    await act(async () => host.press("w", { ctrl: true }))
+    expect(requested).toEqual([])
     await act(async () => host.press("down"))
     await act(async () => host.press("w", { ctrl: true }))
-    expect(requested).toEqual(["/tmp/one"])
+    await act(async () => host.press("down"))
+    await act(async () => host.press("w", { ctrl: true }))
+    expect(requested).toEqual(["/tmp/one", "/tmp/two"])
     expect(changes).toBe(0)
     cleanup()
   })
@@ -838,24 +865,20 @@ describe("SettingsView", () => {
     const register = renderer.root.findDescendantById(
       "settings-collection-register",
     )!
-    const inputBefore = register
-      .getChildren()[1]
-      ?.getChildren()[0]
-      ?.getChildren()[0] as InputRenderable | undefined
-    expect(inputBefore?.focused).toBe(true)
+    expect(keymap.getData("app.text-input")).toBe(false)
     await act(async () => {
       await mockMouse.click(
-        inputBefore!.screenX + 1,
+        register.screenX + 30,
         register.screenY,
         MouseButtons.LEFT,
       )
     })
     await renderOnce()
-    const input = register
-      .getChildren()[1]
-      ?.getChildren()[0]
-      ?.getChildren()[0] as InputRenderable | undefined
-    expect(input?.focused).toBe(true)
+    const input = renderer.root.findDescendantById(
+      "settings-collection-register-input",
+    ) as InputRenderable
+    expect(input.focused).toBe(true)
+    expect(keymap.getData("app.text-input")).toBe(true)
     cleanup()
   })
 
@@ -1058,8 +1081,103 @@ describe("SettingsView", () => {
       await renderOnce()
     }
 
+    await act(async () => host.press("return"))
+    await renderOnce()
     expect(captureCharFrame()).toContain("Password (optional)")
     expect(keymap.getData("app.text-input")).toBe(true)
+    cleanup()
+  })
+
+  it("saves an open proxy edit to the scope it was typed in", async () => {
+    const { keymap, host, cleanup } = setupKeymap()
+    const saved: string[] = []
+    const { renderOnce, mockInput, mockMouse, captureCharFrame } =
+      await testRender(
+        <KeymapProvider keymap={keymap}>
+          <ThemeProvider activeIndex={0} previewIndex={null}>
+            <Harness
+              initialCategory="network"
+              initialFocus="settings-content"
+              appProxy={{ mode: "custom", url: "http://proxy.test" }}
+              onProxyChange={(scope) => {
+                saved.push(scope)
+                return true
+              }}
+            />
+          </ThemeProvider>
+        </KeymapProvider>,
+        { width: 110, height: 30 },
+      )
+    for (let index = 0; index < 3; index++) {
+      await act(async () => host.press("tab"))
+    }
+    await act(async () => host.press("return"))
+    await act(async () => mockInput.typeText("X"))
+    await renderOnce()
+    const lines = captureCharFrame().split("\n")
+    const y = lines.findIndex((line) => line.includes("Collection "))
+    await act(async () =>
+      mockMouse.click(lines[y]!.indexOf("Collection "), y, MouseButtons.LEFT),
+    )
+    await renderOnce()
+    expect(captureCharFrame()).toContain("Inherit app default")
+    expect(saved).toEqual(["app"])
+    cleanup()
+  })
+
+  it("scrolls the focused certificate field into view", async () => {
+    const { keymap, host, cleanup } = setupKeymap()
+    const { renderOnce, captureCharFrame } = await testRender(
+      <KeymapProvider keymap={keymap}>
+        <ThemeProvider activeIndex={0} previewIndex={null}>
+          <Harness
+            initialScope="collection"
+            initialCategory="tls"
+            initialFocus="settings-content"
+            initialCollectionSettings={{
+              tls: {
+                clientCertificates: [
+                  { host: "api.test", certFile: "c.pem", keyFile: "k.pem" },
+                ],
+              },
+            }}
+          />
+        </ThemeProvider>
+      </KeymapProvider>,
+      { width: 80, height: 14 },
+    )
+    await renderOnce()
+    expect(captureCharFrame()).not.toContain("Private key:")
+    for (let index = 0; index < 7; index++) {
+      await act(async () => host.press("tab"))
+      await renderOnce()
+    }
+    expect(captureCharFrame()).toContain("Private key: k.pem")
+    cleanup()
+  })
+
+  it("selects the row that is clicked", async () => {
+    const { keymap, host, cleanup } = setupKeymap()
+    const toggles: boolean[] = []
+    const { renderOnce, captureCharFrame, mockMouse } = await testRender(
+      <KeymapProvider keymap={keymap}>
+        <ThemeProvider activeIndex={0} previewIndex={null}>
+          <Harness
+            initialCategory="behavior"
+            initialFocus="settings-content"
+            onFormatOnSaveChange={(value) => toggles.push(value)}
+          />
+        </ThemeProvider>
+      </KeymapProvider>,
+      { width: 110, height: 30 },
+    )
+    await renderOnce()
+    const lines = captureCharFrame().split("\n")
+    const y = lines.findIndex((line) => line.includes("Format on save"))
+    const x = lines[y]!.indexOf("Format on save")
+    await act(async () => mockMouse.click(x, y, MouseButtons.LEFT))
+    await act(async () => host.press("return"))
+    expect(toggles).toHaveLength(2)
     cleanup()
   })
 

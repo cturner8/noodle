@@ -1,6 +1,12 @@
-import { MouseButton, type InputRenderable } from "@opentui/core"
 import { useKeymap } from "@opentui/keymap/react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import type {
   AppProxySettings,
   CollectionProxySettings,
@@ -15,9 +21,10 @@ import {
 } from "../../proxy"
 import { Checkbox } from "../Checkbox"
 import { Select, type SelectItem } from "../Select"
+import { ScriptAuthoringContext } from "../editor/ScriptEditor"
 import { useTheme } from "../theme"
 import { SettingsField } from "./SettingsField"
-import { SecretInput } from "./SecretInput"
+import { activeSettingsEdit, SettingsTextField } from "./SettingsTextField"
 
 type EditorMode = "fields" | "advanced"
 type ProxyMode = "system" | "inherit" | "custom" | "off"
@@ -99,30 +106,47 @@ function valuesFor(
   }
 }
 
+/** Credential saves in order. Owned outside the form, which can remount. */
+export interface ProxyCredentialQueue {
+  chain: Promise<void>
+  pending: number
+  saved: ProxyCredentials
+}
+
+export const createProxyCredentialQueue = (): ProxyCredentialQueue => ({
+  chain: Promise.resolve(),
+  pending: 0,
+  saved: {},
+})
+
 export function ProxySettingsForm({
   scope,
   proxy,
   credentials = {},
+  credentialQueue,
   focused,
   noProxy = false,
   onChange,
   onCredentialsChange = async () => false,
   onAuthDisable = async () => false,
   onExit,
+  onFocus,
   onFieldFocus,
-  onTextInputFocusChange,
+  onEditingChange,
 }: {
   scope: "app" | "collection"
   proxy?: AppProxySettings | CollectionProxySettings
   credentials?: ProxyCredentials
+  credentialQueue?: ProxyCredentialQueue
   focused: boolean
   noProxy?: boolean
   onChange: (proxy: AppProxySettings | CollectionProxySettings) => boolean
   onCredentialsChange?: (credentials: ProxyCredentials) => Promise<boolean>
   onAuthDisable?: () => Promise<boolean>
   onExit?: () => void
+  onFocus?: () => void
   onFieldFocus?: (field: Field) => void
-  onTextInputFocusChange?: (active: boolean) => void
+  onEditingChange?: (editing: boolean) => void
 }) {
   const theme = useTheme()
   const keymap = useKeymap()
@@ -132,16 +156,14 @@ export function ProxySettingsForm({
   valuesRef.current = values
   const [field, setField] = useState<Field>("mode")
   const [error, setError] = useState<string | null>(null)
-  const [usernameDraft, setUsernameDraft] = useState<string>()
+  const [usernameDraft, setUsernameDraft] = useState<string | null>(null)
+  // Shown until the vault save finishes and `credentials` catches up.
+  const [savingUsername, setSavingUsername] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
   const [selectOpen, setSelectOpen] = useState(false)
-  const hostnameRef = useRef<InputRenderable | null>(null)
-  const portRef = useRef<InputRenderable | null>(null)
-  const urlRef = useRef<InputRenderable | null>(null)
-  const bypassRef = useRef<InputRenderable | null>(null)
   const lastPublishedRef = useRef<string | null>(null)
-  const savedCredentialsRef = useRef(credentials)
-  const credentialSaveChainRef = useRef<Promise<void>>(Promise.resolve())
-  const pendingCredentialSavesRef = useRef(0)
+  const [ownQueue] = useState(createProxyCredentialQueue)
+  const queue = credentialQueue ?? ownQueue
   const disablingAuthRef = useRef(false)
   const proxyFingerprint = `${scope}:${JSON.stringify(proxy)}`
   const proxyRef = useRef(proxy)
@@ -149,10 +171,10 @@ export function ProxySettingsForm({
   const credentialFingerprint = JSON.stringify(credentials)
 
   useEffect(() => {
-    if (pendingCredentialSavesRef.current === 0) {
-      savedCredentialsRef.current = credentials
+    if (queue.pending === 0) {
+      queue.saved = credentials
     }
-  }, [credentialFingerprint, credentials])
+  }, [credentialFingerprint, credentials, queue])
 
   useEffect(() => {
     if (lastPublishedRef.current === proxyFingerprint) return
@@ -189,29 +211,30 @@ export function ProxySettingsForm({
   )
 
   const publish = useCallback(
-    (next: FormValues): "saved" | "invalid" | "failed" => {
+    // Returns false when saving failed, or the validation error.
+    (next: FormValues): boolean | string => {
       if (next.mode !== "custom") {
         setError(null)
         const output = { mode: next.mode } as
           | AppProxySettings
           | CollectionProxySettings
-        if (!onChange(output)) return "failed"
+        if (!onChange(output)) return false
         lastPublishedRef.current = `${scope}:${JSON.stringify(output)}`
-        return "saved"
+        return true
       }
       let url = next.url.trim()
       if (next.editor === "fields") {
         const result = buildStructuredProxyTemplate(next.fields)
         if ("error" in result) {
           setError(result.error)
-          return "invalid"
+          return result.error
         }
         url = result.url
       } else {
         const validationError = validateProxyTemplate(url)
         if (validationError) {
           setError(validationError)
-          return "invalid"
+          return validationError
         }
       }
       setError(null)
@@ -226,68 +249,68 @@ export function ProxySettingsForm({
           ? { auth: true }
           : {}),
       }
-      if (!onChange(output)) return "failed"
+      if (!onChange(output)) return false
       lastPublishedRef.current = `${scope}:${JSON.stringify(output)}`
-      return "saved"
+      return true
     },
     [credentials.username, onChange, scope],
   )
 
   const update = useCallback(
-    (patch: Partial<FormValues>, persist = true) => {
+    (
+      patch: Partial<FormValues>,
+      persist = true,
+      field?: Field,
+    ): boolean | string => {
       const current = valuesRef.current
       const next = { ...current, ...patch }
       valuesRef.current = next
       setValues(next)
-      if (persist && publish(next) === "failed") {
-        valuesRef.current = current
-        setValues(current)
+      let result = persist ? publish(next) : true
+      if (field === "port" && typeof result === "string") {
+        // A missing hostname is reported first, so check the port on its own.
+        const port = buildStructuredProxyTemplate({
+          ...next.fields,
+          hostname: "localhost",
+        })
+        if ("error" in port) result = port.error
       }
+      // An error in another field must not block this one.
+      const rejected =
+        typeof result === "string" &&
+        proxyErrorField(result, next.editor) === field
+      if (result !== false && !rejected) return true
+      if (rejected) setError(error)
+      valuesRef.current = current
+      setValues(current)
+      return result
     },
-    [publish],
+    [error, publish],
   )
 
-  const commitCurrent = useCallback(() => {
-    if (publish(valuesRef.current) !== "failed") return
-    const stored = valuesFor(proxy, fallback)
-    valuesRef.current = stored
-    setValues(stored)
-  }, [fallback, proxy, publish])
-
-  const updateFields = useCallback(
-    (patch: Partial<StructuredProxyFields>) => {
-      const current = valuesRef.current
-      const next = { ...current, fields: { ...current.fields, ...patch } }
-      valuesRef.current = next
-      setValues(next)
-      if (publish(next) === "failed") {
-        valuesRef.current = current
-        setValues(current)
-      }
-    },
-    [publish],
-  )
+  const updateFields = (patch: Partial<StructuredProxyFields>, field?: Field) =>
+    update({ fields: { ...valuesRef.current.fields, ...patch } }, true, field)
 
   const saveCredentials = useCallback(
     (patch: Partial<ProxyCredentials>) => {
-      pendingCredentialSavesRef.current++
-      const pending = credentialSaveChainRef.current.then(async () => {
-        const next = { ...savedCredentialsRef.current, ...patch }
+      queue.pending++
+      const pending = queue.chain.then(async () => {
+        const next = { ...queue.saved, ...patch }
         const saved = await onCredentialsChange(next)
-        if (saved) savedCredentialsRef.current = next
+        if (saved) queue.saved = next
         return saved
       })
-      credentialSaveChainRef.current = pending.then(
+      queue.chain = pending.then(
         () => {},
         () => {},
       )
       void pending.then(
-        () => pendingCredentialSavesRef.current--,
-        () => pendingCredentialSavesRef.current--,
+        () => queue.pending--,
+        () => queue.pending--,
       )
       return pending
     },
-    [onCredentialsChange],
+    [onCredentialsChange, queue],
   )
 
   const disableAuth = useCallback(async () => {
@@ -300,20 +323,20 @@ export function ProxySettingsForm({
     }
     valuesRef.current = disabled
     setValues(disabled)
-    setUsernameDraft(undefined)
+    setUsernameDraft(null)
     setError(null)
     try {
       const stored = proxyRef.current
       if (
-        pendingCredentialSavesRef.current === 0 &&
+        queue.pending === 0 &&
         (stored?.mode !== "custom" || stored.auth !== true)
       ) {
         return true
       }
-      await credentialSaveChainRef.current
+      await queue.chain
       const saved = await onAuthDisable()
       if (saved) {
-        savedCredentialsRef.current = {}
+        queue.saved = {}
         return true
       }
       const latest = valuesRef.current
@@ -338,7 +361,7 @@ export function ProxySettingsForm({
     } finally {
       disablingAuthRef.current = false
     }
-  }, [onAuthDisable])
+  }, [onAuthDisable, queue])
 
   const switchEditor = useCallback(
     (editor: EditorMode) => {
@@ -379,6 +402,8 @@ export function ProxySettingsForm({
     const dispose = keymap.intercept(
       "key",
       (ctx) => {
+        if (keymap.getData("app.overlay") !== "none") return
+        if (editing && ctx.event.name !== "tab") return
         if (["up", "down", "home", "end"].includes(ctx.event.name)) {
           ctx.event.preventDefault()
           ctx.event.stopPropagation()
@@ -396,16 +421,11 @@ export function ProxySettingsForm({
         } else if (ctx.event.name === "tab") {
           ctx.event.preventDefault()
           ctx.event.stopPropagation()
-          if (field === "proxy-url") commitCurrent()
           const index = focusOrder.indexOf(field)
           const direction = ctx.event.shift ? -1 : 1
           const next = index + direction
           if (next < 0 || next >= focusOrder.length) onExit?.()
           else setField(focusOrder[next]!)
-        } else if (ctx.event.name === "return" && field === "proxy-url") {
-          ctx.event.preventDefault()
-          ctx.event.stopPropagation()
-          commitCurrent()
         } else if (
           (ctx.event.name === "space" || ctx.event.name === "return") &&
           field === "auth"
@@ -424,7 +444,7 @@ export function ProxySettingsForm({
     return dispose
   }, [
     field,
-    commitCurrent,
+    editing,
     focusOrder,
     focused,
     keymap,
@@ -437,23 +457,23 @@ export function ProxySettingsForm({
   ])
 
   useEffect(() => {
-    if (!focused) return
-    onFieldFocus?.(field)
-    onTextInputFocusChange?.(
-      [
-        "hostname",
-        "port",
-        "username",
-        "password",
-        "proxy-url",
-        "bypass",
-      ].includes(field),
-    )
-    if (field === "hostname") hostnameRef.current?.focus()
-    else if (field === "port") portRef.current?.focus()
-    else if (field === "proxy-url") urlRef.current?.focus()
-    else if (field === "bypass") bypassRef.current?.focus()
-  }, [field, focused, onFieldFocus, onTextInputFocusChange])
+    if (focused) onFieldFocus?.(field)
+  }, [field, focused, onFieldFocus])
+
+  const selectField = (next: Field) => {
+    setField(next)
+    onFocus?.()
+  }
+  const textField = (name: Field) => ({
+    id: `settings-proxy-${name}`,
+    active: focused && field === name,
+    error: fieldError(name),
+    onFocus: () => selectField(name),
+    onEditingChange: (next: boolean) => {
+      setEditing(next)
+      onEditingChange?.(next)
+    },
+  })
 
   const modeItems: SelectItem[] =
     scope === "app"
@@ -469,15 +489,15 @@ export function ProxySettingsForm({
         ]
 
   useEffect(() => {
-    setUsernameDraft(undefined)
+    setUsernameDraft(null)
   }, [credentials.username, proxyFingerprint])
   const credentialDescription =
-    "Credentials are stored securely and are revealed only while focused."
+    "Credentials are stored securely and are revealed only while editing."
   const advancedCredentialDescription =
     "Enter only the proxy URL here. Configure credentials with the secret fields below."
 
   const displayedError =
-    values.auth && !(usernameDraft ?? credentials.username)
+    values.auth && !(usernameDraft ?? savingUsername ?? credentials.username)
       ? "Username is required when proxy authentication is enabled"
       : error
   const errorField = proxyErrorField(displayedError, values.editor)
@@ -486,9 +506,9 @@ export function ProxySettingsForm({
 
   return (
     <box style={{ flexDirection: "column", gap: 1 }}>
-      {noProxy && scope === "app" && (
+      {noProxy && (
         <text fg={theme.warning}>
-          Proxy use is disabled for this session by --no-proxy. Saved changes
+          Proxy use is disabled for this session by --noproxy. Saved changes
           apply next time.
         </text>
       )}
@@ -504,7 +524,7 @@ export function ProxySettingsForm({
         value={values.mode}
         focused={focused && field === "mode"}
         onOpenChange={setSelectOpen}
-        onActivate={() => setField("mode")}
+        onActivate={() => selectField("mode")}
         onChange={(mode) => {
           const nextMode = mode as ProxyMode
           if (
@@ -532,7 +552,7 @@ export function ProxySettingsForm({
             focused={focused && field === "editor"}
             error={fieldError("editor")}
             onOpenChange={setSelectOpen}
-            onActivate={() => setField("editor")}
+            onActivate={() => selectField("editor")}
             onChange={(value) => switchEditor(value as EditorMode)}
           />
           {values.editor === "fields" ? (
@@ -549,60 +569,45 @@ export function ProxySettingsForm({
                 focused={focused && field === "protocol"}
                 error={fieldError("protocol")}
                 onOpenChange={setSelectOpen}
-                onActivate={() => setField("protocol")}
+                onActivate={() => selectField("protocol")}
                 onChange={(protocol) =>
                   updateFields({ protocol: protocol as "http" | "https" })
                 }
               />
-              <TextField
-                id="settings-proxy-hostname"
-                label="Hostname"
-                inputRef={hostnameRef}
+              <SettingsTextField
+                {...textField("hostname")}
+                title="Hostname"
                 value={values.fields.hostname}
                 placeholder="proxy.example or ::1"
-                hint="Hostname or IP address of the proxy server."
-                focused={focused && field === "hostname"}
-                error={fieldError("hostname")}
-                onFocus={() => setField("hostname")}
-                onChange={(hostname) => updateFields({ hostname })}
+                description="Hostname or IP address of the proxy server."
+                onCommit={(hostname) => updateFields({ hostname }, "hostname")}
               />
-              <TextField
-                id="settings-proxy-port"
-                label="Port (optional)"
-                inputRef={portRef}
+              <SettingsTextField
+                {...textField("port")}
+                title="Port (optional)"
                 value={values.fields.port}
-                placeholder="optional"
-                hint="Optional. Uses the protocol default when empty."
-                focused={focused && field === "port"}
-                error={fieldError("port")}
-                onFocus={() => setField("port")}
-                onChange={(port) => updateFields({ port })}
+                placeholder="8080"
+                description="Uses the protocol default when empty."
+                onCommit={(port) => updateFields({ port }, "port")}
               />
             </>
           ) : (
-            <TextField
-              id="settings-proxy-proxy-url"
-              label="Proxy URL"
-              inputRef={urlRef}
+            <SettingsTextField
+              {...textField("proxy-url")}
+              title="Proxy URL"
               value={values.url}
               placeholder="http://proxy.example:8080"
-              focused={focused && field === "proxy-url"}
-              error={fieldError("proxy-url")}
-              hint={advancedCredentialDescription}
-              onFocus={() => setField("proxy-url")}
-              onChange={(url) => update({ url }, false)}
+              description={advancedCredentialDescription}
+              onCommit={(url) => update({ url }, true, "proxy-url")}
             />
           )}
-          <TextField
-            id="settings-proxy-bypass"
-            label="Bypass hosts (optional)"
-            inputRef={bypassRef}
+          <SettingsTextField
+            {...textField("bypass")}
+            title="Bypass hosts (optional)"
             value={values.bypass}
             placeholder="localhost, .internal.example, api.example:8443"
-            focused={focused && field === "bypass"}
-            onFocus={() => setField("bypass")}
-            onChange={(bypass) => update({ bypass })}
-            hint="Optional. Comma-separated; supports *, hosts, .domains, IPs, and ports."
+            description="Comma-separated; supports *, hosts, .domains, IPs, and ports."
+            onCommit={(bypass) => update({ bypass })}
           />
           <>
             <SettingsField
@@ -611,8 +616,10 @@ export function ProxySettingsForm({
               description={credentialDescription}
               active={focused && field === "auth"}
               onMouseDown={() => {
-                setField("auth")
+                selectField("auth")
                 if (values.auth) {
+                  if (field === "username" || field === "password")
+                    activeSettingsEdit.discard?.()
                   void disableAuth()
                 } else {
                   update({ auth: true }, Boolean(credentials.username))
@@ -623,46 +630,35 @@ export function ProxySettingsForm({
             </SettingsField>
             {values.auth && (
               <>
-                <SecretField
-                  id="settings-proxy-username"
-                  label="Username"
-                  value={credentials.username}
-                  hasValue={Boolean(credentials.username)}
+                <SettingsTextField
+                  {...textField("username")}
+                  title="Username"
+                  secret
+                  value={savingUsername ?? credentials.username}
                   placeholder="username"
-                  hint="Required when proxy authentication is enabled."
-                  focused={focused && field === "username"}
-                  error={fieldError("username")}
-                  onFocus={() => setField("username")}
+                  description="Required when proxy authentication is enabled."
                   onDraftChange={setUsernameDraft}
-                  onCommit={async (username) => {
-                    if (!username) {
-                      setError(
-                        "Proxy username is required when authentication is enabled",
-                      )
-                      return false
-                    }
-                    return saveCredentials({
-                      username,
-                    })
+                  onCommit={(username) => {
+                    if (!username)
+                      return "Username is required when proxy authentication is enabled"
+                    setSavingUsername(username)
+                    return saveCredentials({ username }).finally(() =>
+                      setSavingUsername((current) =>
+                        current === username ? null : current,
+                      ),
+                    )
                   }}
-                  onError={(message) => setError(message ?? null)}
                 />
-                <SecretField
-                  id="settings-proxy-password"
-                  label="Password (optional)"
+                <SettingsTextField
+                  {...textField("password")}
+                  title="Password (optional)"
+                  secret
                   value={credentials.password}
-                  hasValue={Boolean(credentials.password)}
-                  placeholder="optional"
-                  hint="Optional. Clear the field to delete the stored password."
-                  focused={focused && field === "password"}
-                  error={fieldError("password")}
-                  onFocus={() => setField("password")}
+                  placeholder="password"
+                  description="Clear the field to delete the stored password."
                   onCommit={(password) =>
-                    saveCredentials({
-                      password: password || undefined,
-                    })
+                    saveCredentials({ password: password || undefined })
                   }
-                  onError={(message) => setError(message ?? null)}
                 />
               </>
             )}
@@ -673,57 +669,6 @@ export function ProxySettingsForm({
         <text fg={theme.error}>{displayedError}</text>
       )}
     </box>
-  )
-}
-
-function SecretField({
-  id,
-  label,
-  value,
-  hasValue,
-  placeholder,
-  focused,
-  onFocus,
-  onCommit,
-  onDraftChange,
-  onError,
-  hint,
-  error,
-}: {
-  id: string
-  label: string
-  value?: string
-  hasValue?: boolean
-  placeholder: string
-  focused: boolean
-  onFocus: () => void
-  onCommit: (value: string) => Promise<boolean>
-  onDraftChange?: (value: string) => void
-  onError: (message?: string) => void
-  hint?: string
-  error?: string
-}) {
-  return (
-    <SettingsField
-      id={id}
-      title={label}
-      active={focused}
-      description={hint}
-      error={error}
-    >
-      <box style={{ flexGrow: 1, minWidth: 0, height: 1, overflow: "hidden" }}>
-        <SecretInput
-          value={value}
-          hasValue={hasValue}
-          focused={focused}
-          placeholder={placeholder}
-          onFocus={onFocus}
-          onCommit={onCommit}
-          onDraftChange={onDraftChange}
-          onError={onError}
-        />
-      </box>
-    </SettingsField>
   )
 }
 
@@ -750,6 +695,7 @@ function SelectField({
   onActivate: () => void
   onChange: (value: string) => void
 }) {
+  const overlayActive = useContext(ScriptAuthoringContext)?.overlayActive
   return (
     <SettingsField
       id={id}
@@ -757,6 +703,7 @@ function SelectField({
       description={hint}
       error={error}
       active={focused}
+      onMouseDown={onActivate}
     >
       <Select
         items={items}
@@ -767,61 +714,8 @@ function SelectField({
         onOpenChange={onOpenChange}
         onActivate={onActivate}
         triggerPriority={110}
+        interactive={!overlayActive}
       />
-    </SettingsField>
-  )
-}
-
-function TextField({
-  id,
-  label,
-  value,
-  placeholder,
-  focused,
-  onFocus,
-  onChange,
-  hint,
-  error,
-  inputRef,
-}: {
-  id: string
-  label: string
-  value: string
-  placeholder: string
-  focused: boolean
-  onFocus: () => void
-  onChange: (value: string) => void
-  hint?: string
-  error?: string
-  inputRef: { current: InputRenderable | null }
-}) {
-  const theme = useTheme()
-  return (
-    <SettingsField
-      id={id}
-      title={label}
-      active={focused}
-      description={hint}
-      error={error}
-    >
-      <box style={{ flexGrow: 1, minWidth: 0, height: 1, overflow: "hidden" }}>
-        <input
-          ref={inputRef}
-          value={value}
-          placeholder={placeholder}
-          onInput={onChange}
-          onMouseDown={(event) => {
-            if (event.button === MouseButton.LEFT) onFocus()
-          }}
-          focused={focused}
-          backgroundColor="transparent"
-          focusedBackgroundColor="transparent"
-          textColor={theme.text}
-          cursorColor={theme.primary}
-          placeholderColor={theme.textMuted}
-          style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0 }}
-        />
-      </box>
     </SettingsField>
   )
 }
