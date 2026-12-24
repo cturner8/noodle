@@ -2,19 +2,13 @@ import { readFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import type { Environment } from "../schema"
 import { VALID_COLORS } from "./constants"
-import {
-  drainStoredSecretCleanup,
-  isSecretStorageError,
-  resolveStoredSecret,
-} from "../secrets"
+import { isSecretStorageError, resolveStoredSecret } from "../secrets"
 import { isValidVariableName } from "../variableReference"
 import { validateFilenameSegment } from "../userPath"
-import { isSecretMarkerLine, secretMarkerKey } from "./secretMarker"
 
 export interface LoadEnvironmentOptions {
   resolveSecrets?: boolean
   secretReadError?: "throw" | "missing"
-  onSecretReadError?: (key: string) => void
 }
 
 function setOwn<T>(record: Record<string, T>, key: string, value: T): void {
@@ -68,13 +62,14 @@ export async function loadEnvironment(
       }
       continue
     }
-    if (isSecretMarkerLine(trimmed)) {
+    if (/^# @secret(?:\s|$)/.test(trimmed)) {
       if (pendingSecret) {
         throw new Error(
           `env.load: dangling secret marker for "${pendingSecret}"`,
         )
       }
-      const key = secretMarkerKey(trimmed)
+      const marker = trimmed.match(/^# @secret\s+(\w+)$/)
+      const key = marker?.[1]
       if (!key) {
         throw new Error(`env.load: invalid secret marker "${trimmed}"`)
       }
@@ -179,19 +174,6 @@ export async function loadEnvironment(
     throw new Error(`env.load: dangling secret marker for "${pendingSecret}"`)
   }
 
-  if (options.resolveSecrets !== false) {
-    try {
-      await drainStoredSecretCleanup(dirname(dir))
-    } catch (error) {
-      if (
-        options.secretReadError !== "missing" ||
-        !isSecretStorageError(error)
-      ) {
-        throw error
-      }
-    }
-  }
-
   for (const [key, enabled] of declarations) {
     if (!enabled) continue
     if (options.resolveSecrets === false) {
@@ -208,7 +190,6 @@ export async function loadEnvironment(
       ) {
         throw error
       }
-      options.onSecretReadError?.(key)
       resolved = { status: "missing" }
     }
     setOwn(secretVars, key, resolved.status)

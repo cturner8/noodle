@@ -3,13 +3,9 @@ import { env } from "../env"
 import { dirname } from "node:path"
 import type { Environment, SecretStatus } from "../schema"
 import {
-  clearStoredSecretCleanup,
-  deferStoredSecretCleanup,
   deleteStoredSecret,
   getStoredSecret,
-  rollbackStoredSecretWrite,
   setStoredSecret,
-  type StoredSecretWrite,
 } from "../secrets"
 import { isValidVariableName } from "../variableReference"
 
@@ -25,7 +21,6 @@ export interface VarRow {
   secretStatus?: SecretStatus
   valueChanged?: boolean
   copiedProcessValue?: boolean
-  secretStorageUnavailable?: boolean
 }
 
 export interface EnvDraft {
@@ -150,10 +145,7 @@ export interface UseEnvironmentEditorResult {
   revertDraft: () => void
 }
 
-function envToVarRows(
-  environment: Environment,
-  secretStorageUnavailable: ReadonlySet<string> = new Set(),
-): VarRow[] {
+function envToVarRows(environment: Environment): VarRow[] {
   const vars = environment.vars
   const disabledVars = environment.disabledVars ?? {}
   const secretVars = environment.secretVars ?? {}
@@ -175,7 +167,6 @@ function envToVarRows(
       secret: true,
       originSecret: true,
       secretStatus: status,
-      secretStorageUnavailable: secretStorageUnavailable.has(key) || undefined,
     })
   }
   return rows
@@ -325,13 +316,11 @@ export function useEnvironmentEditor({
     async (name: string) => {
       const generation = ++loadGenerationRef.current
       try {
-        const unavailableSecrets = new Set<string>()
         const loaded = await env.loadEnvironment(environmentsDir, name, {
           secretReadError: "missing",
-          onSecretReadError: (key) => unavailableSecrets.add(key),
         })
         if (generation !== loadGenerationRef.current) return false
-        const rows = envToVarRows(loaded, unavailableSecrets)
+        const rows = envToVarRows(loaded)
         const nextDraft = {
           name: loaded.name,
           color: loaded.color,
@@ -806,24 +795,13 @@ export function useEnvironmentEditor({
           environment: string
           key: string
           previous: string | null
-          write: StoredSecretWrite
         }[] = []
         const deleted: {
           environment: string
           key: string
           previous: string
         }[] = []
-        const cleanup: {
-          environment: string
-          key: string
-          deferred?: boolean
-          expectDeclared?: boolean
-        }[] = []
-        const deferredCleanup: {
-          environment: string
-          key: string
-          expectDeclared?: boolean
-        }[] = []
+        const cleanup: { environment: string; key: string }[] = []
         try {
           for (const row of curDraft.varRows) {
             const before = originalById.get(row.id)
@@ -858,7 +836,7 @@ export function useEnvironmentEditor({
                   curDraft.name,
                   row.key,
                 )
-                const write = await setStoredSecret(
+                await setStoredSecret(
                   collectionDir,
                   curDraft.name,
                   row.key,
@@ -868,7 +846,6 @@ export function useEnvironmentEditor({
                   environment: curDraft.name,
                   key: row.key,
                   previous,
-                  write,
                 })
                 row.secretStatus = row.enabled
                   ? Object.hasOwn(process.env, row.key)
@@ -908,15 +885,6 @@ export function useEnvironmentEditor({
                 cleanup.push({
                   environment: curOriginal!.name,
                   key: before.key,
-                  deferred: before.secretStorageUnavailable,
-                })
-              }
-              if (destinationChanged && !value) {
-                cleanup.push({
-                  environment: curDraft.name,
-                  key: row.key,
-                  deferred: true,
-                  expectDeclared: true,
                 })
               }
             } else if (before?.secret) {
@@ -936,11 +904,7 @@ export function useEnvironmentEditor({
               before.secret &&
               !curDraft.varRows.some((row) => row.id === before.id)
             ) {
-              cleanup.push({
-                environment: curOriginal!.name,
-                key: before.key,
-                deferred: before.secretStorageUnavailable,
-              })
+              cleanup.push({ environment: curOriginal!.name, key: before.key })
             }
           }
 
@@ -949,16 +913,6 @@ export function useEnvironmentEditor({
           )
 
           for (const target of cleanup) {
-            if (target.deferred) {
-              const added = await deferStoredSecretCleanup(
-                collectionDir,
-                target.environment,
-                target.key,
-                target.expectDeclared,
-              )
-              if (added) deferredCleanup.push(target)
-              continue
-            }
             const previous = await getStoredSecret(
               collectionDir,
               target.environment,
@@ -1030,26 +984,22 @@ export function useEnvironmentEditor({
               ),
             )
           }
-          for (const item of deferredCleanup.reverse()) {
-            await attemptRollback(rollbackFailures, () =>
-              clearStoredSecretCleanup(
-                collectionDir,
-                item.environment,
-                item.key,
-                item.expectDeclared,
-              ),
-            )
-          }
           for (const item of written.reverse()) {
-            await attemptRollback(rollbackFailures, () =>
-              rollbackStoredSecretWrite(
-                collectionDir,
-                item.environment,
-                item.key,
-                item.previous,
-                item.write,
-              ),
-            )
+            const previous = item.previous
+            if (previous !== null) {
+              await attemptRollback(rollbackFailures, () =>
+                setStoredSecret(
+                  collectionDir,
+                  item.environment,
+                  item.key,
+                  previous,
+                ),
+              )
+            } else {
+              await attemptRollback(rollbackFailures, () =>
+                deleteStoredSecret(collectionDir, item.environment, item.key),
+              )
+            }
           }
           throw withRollbackFailures(error, rollbackFailures)
         }
@@ -1255,11 +1205,7 @@ export function useEnvironmentEditor({
       setClonePrompt(null)
       setSaving(true)
       setError(null)
-      const copied: {
-        key: string
-        previous: string | null
-        write: StoredSecretWrite
-      }[] = []
+      const copied: string[] = []
       let cloned = false
       await env
         .withEnvironmentLock(environmentsDir, async () => {
@@ -1284,18 +1230,13 @@ export function useEnvironmentEditor({
                   key,
                 )
                 if (!value) continue
-                const previous = await getStoredSecret(
-                  dirname(environmentsDir),
-                  pending.target,
-                  key,
-                )
-                const write = await setStoredSecret(
+                await setStoredSecret(
                   dirname(environmentsDir),
                   pending.target,
                   key,
                   value,
                 )
-                copied.push({ key, previous, write })
+                copied.push(key)
               }
             }
             const updatedNames = [...localNamesRef.current, pending.target]
@@ -1304,14 +1245,12 @@ export function useEnvironmentEditor({
             await loadEnv(pending.target)
           } catch (e: unknown) {
             const rollbackFailures: unknown[] = []
-            for (const item of copied.reverse()) {
+            for (const key of copied.reverse()) {
               await attemptRollback(rollbackFailures, () =>
-                rollbackStoredSecretWrite(
+                deleteStoredSecret(
                   dirname(environmentsDir),
                   pending.target,
-                  item.key,
-                  item.previous,
-                  item.write,
+                  key,
                 ),
               )
             }
